@@ -24,6 +24,7 @@ import pytest
 
 from deriva_ml import DerivaML, ExecAssetType, MLAsset
 from deriva_ml import MLVocab as vc  # noqa: N812
+from deriva_ml.core.constants import SENTINEL_WORKFLOW_URL
 from deriva_ml.core.definitions import BuiltinTypes, ColumnDefinition
 from deriva_ml.core.exceptions import DerivaMLException
 from deriva_ml.dataset.aux_classes import DatasetSpec
@@ -89,6 +90,26 @@ def create_test_asset(execution: Execution, filename: str = "test_model.txt", co
     return asset_path
 
 
+def user_workflows(workflow_table) -> list[dict]:
+    """Return Workflow rows, excluding the seeded unknown-provenance sentinel.
+
+    Every catalog carries one sentinel Workflow from ``initialize_ml_schema``,
+    so "no workflows yet" means "no workflows besides the sentinel".
+
+    Args:
+        workflow_table: Datapath table for ``deriva-ml.Workflow``.
+
+    Returns:
+        The Workflow rows whose ``URL`` is not the sentinel's ``tag:`` URI.
+
+    Example:
+        >>> wf = ml.pathBuilder().schemas[ml.ml_schema].Workflow  # doctest: +SKIP
+        >>> user_workflows(wf)  # doctest: +SKIP
+        []
+    """
+    return [w for w in workflow_table.entities().fetch() if w["URL"] != SENTINEL_WORKFLOW_URL]
+
+
 def get_execution_status(ml: DerivaML, execution_rid: str) -> str:
     """Get the current status of an execution."""
     return ml._retrieve_rid(execution_rid)["Status"]
@@ -122,9 +143,8 @@ class TestWorkflow:
         workflow_script = Path(__file__).parent / "workflow-test.py"
         workflow_table = ml_instance.pathBuilder().schemas[ml_instance.ml_schema].Workflow
 
-        # Verify no workflows exist initially
-        workflows = list(workflow_table.entities().fetch())
-        assert len(workflows) == 0
+        # Verify no workflows exist initially (besides the seeded sentinel)
+        assert user_workflows(workflow_table) == []
 
         # Run the workflow script
         env = os.environ.copy()
@@ -140,9 +160,10 @@ class TestWorkflow:
             text=True,
             env=env,
         )
+        assert result.returncode == 0, f"workflow script failed:\nstdout: {result.stdout}\nstderr: {result.stderr}"
 
         # Verify workflow was created
-        workflows = list(workflow_table.entities().fetch())
+        workflows = user_workflows(workflow_table)
         assert len(workflows) == 1
         workflow_rid = workflows[0]["RID"]
         workflow_url = workflows[0]["URL"]
@@ -182,8 +203,7 @@ class TestWorkflow:
         ml_instance.add_term(vc.workflow_type, "Test Workflow", description="A ML Workflow that uses Deriva ML API")
 
         workflow_table = ml_instance.pathBuilder().schemas[ml_instance.ml_schema].Workflow
-        workflows = list(workflow_table.entities().fetch())
-        assert len(workflows) == 0
+        assert user_workflows(workflow_table) == []
 
         # Run the notebook
         env = os.environ.copy()
@@ -207,7 +227,7 @@ class TestWorkflow:
         )
         assert result.returncode == 0, f"Notebook run failed:\nstdout: {result.stdout}\nstderr: {result.stderr}"
 
-        workflows = list(workflow_table.entities().fetch())
+        workflows = user_workflows(workflow_table)
         assert len(workflows) == 1
         workflow_url = workflows[0]["URL"]
         assert workflow_url.endswith("workflow-test.ipynb")

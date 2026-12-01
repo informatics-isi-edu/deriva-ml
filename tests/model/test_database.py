@@ -2,10 +2,12 @@ from pprint import pformat
 
 from deriva.core.datapath import Any
 
+from deriva_ml import DerivaML
 from deriva_ml.dataset.aux_classes import DatasetSpec, VersionPart
+from deriva_ml.demo_catalog import DatasetDescription
 from deriva_ml.execution import ExecutionConfiguration
 from deriva_ml.model.deriva_ml_bag_view import DerivaMLBagView
-from tests.test_utils import DatasetDescription, DerivaML, MLDatasetCatalog
+from tests.conftest import SessionMLDatasetCatalog
 
 try:
     from icecream import ic
@@ -32,7 +34,7 @@ class TestDataBaseModel:
         }
         return {dataset_description.dataset.dataset_rid} | nested_datasets
 
-    def compare_catalogs(self, ml_instance: DerivaML, dataset: MLDatasetCatalog, dataset_spec: DatasetSpec):
+    def compare_catalogs(self, ml_instance: DerivaML, dataset: SessionMLDatasetCatalog, dataset_spec: DatasetSpec):
         reference_datasets = self.list_datasets(dataset.dataset_description)
         snapshot_catalog = dataset.dataset_description.dataset._version_snapshot_catalog(dataset_spec.version)
         bag = ml_instance.download_dataset_bag(dataset_spec)

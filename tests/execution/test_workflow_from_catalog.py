@@ -31,6 +31,9 @@ def non_docker_non_git_cwd(tmp_path, monkeypatch):
         "DERIVA_ML_WORKFLOW_URL",
         "DERIVA_ML_WORKFLOW_CHECKSUM",
         "DERIVA_ML_NOTEBOOK_PATH",
+        # The documented test-run override; with it set, a fresh workflow in a
+        # non-git directory no longer fails, which defeats this fixture.
+        "DERIVA_ML_ALLOW_DIRTY",
     ):
         monkeypatch.delenv(var, raising=False)
     # A directory with no .git, so Path.cwd() / setuptools-scm has no repo.

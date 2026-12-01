@@ -1,7 +1,6 @@
 import string
 from pathlib import Path
 from random import choice, choices
-from tempfile import TemporaryDirectory
 
 import pytest
 from deriva.core.datapath import DataPathException
@@ -18,13 +17,24 @@ except ImportError:
 FILE_COUNT = 5
 
 
-class TestFiles:
-    def __init__(self, test_ml):
+class _FileTableSetup:
+    """Test-file tree plus a DerivaML execution for the ``File`` table tests.
+
+    Not a test class: the leading underscore keeps pytest from trying to
+    collect it (a ``Test*`` name with ``__init__`` only produced a collection
+    warning).
+
+    Args:
+        test_ml: Catalog wrapper exposing ``hostname`` and ``catalog_id``.
+        tmp_dir: Per-test directory that holds the file tree and working dir.
+    """
+
+    def __init__(self, test_ml, tmp_dir: Path):
         def random_string(length: int) -> str:
             alphabet = string.ascii_letters + string.digits
             return "".join(choices(alphabet, k=length))
 
-        self.tmp_dir = Path(TemporaryDirectory().name)
+        self.tmp_dir = tmp_dir
         self.test_dir = self.tmp_dir / "test_dir"
         self.test_dir.mkdir(parents=True, exist_ok=True)
         d1 = self.test_dir / "d1"
@@ -59,13 +69,10 @@ class TestFiles:
 
 
 @pytest.fixture(scope="function")
-def file_table_setup(deriva_catalog):
-    print("Setting up file_table_catalog....")
-    test_files = TestFiles(deriva_catalog)
+def file_table_setup(deriva_catalog, tmp_path):
+    test_files = _FileTableSetup(deriva_catalog, tmp_path)
     yield test_files
     test_files.clean_up()
-
-    # Cleanup
 
 
 class TestFile:
