@@ -24,7 +24,7 @@ outputs: a nested-dataset parent, or something else.
 
 The vocabulary used below (role axis, content axis, origin axis; `Split`,
 `Split_Partition`, `Subsample`) is defined in the project glossary,
-[CONTEXT.md](../../CONTEXT.md). This ADR does not restate it.
+`CONTEXT.md` (repository root). This ADR does not restate it.
 
 ## Decision
 

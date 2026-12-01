@@ -115,10 +115,6 @@ cover.
 - On catalogs loaded before the basename change, the root's Chaise
   "Folder" still shows `"."`. This is cosmetic and gets no migration.
 - Known deviations (follow-ups):
-  - `docs/reference/provenance-contract.md` and its test plan still say
-    `add_files` writes Output edges and a `LocalFile` writes a
-    `File_Execution` Input edge; test-plan row E3 expects an
-    `add_files(asset_role="Input")` parameter. Fix after PR #399.
   - `scripts/migrate_dataset_execution_version.py::step2_delete_output_rows`
     deletes every `Dataset_Execution` row whose (Dataset, Execution) pair
     is also an authorship pair. That is exactly the self-loop of decision

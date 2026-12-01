@@ -93,9 +93,8 @@ The record had stopped being trustworthy:
 - `docs/audits/` holds the only record of about 230 untriaged P2/P3
   findings from the 2026-05-22 audit. Once those are triaged into issues
   the directory can be deleted.
-- `docs/reference/provenance-contract.md` was left untouched during the
-  consolidation because open PR #399 edits it; the corrections it needs
-  are listed under Known deviations in ADR-0018.
+- `docs/reference/provenance-contract.md` and its test plan were corrected
+  in this PR to match the code and ADR-0018 / ADR-0019.
 
 ## History
 

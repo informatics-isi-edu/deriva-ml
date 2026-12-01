@@ -56,7 +56,29 @@ nav:
       - Denormalization (formal): reference/denormalization.md
       - Denormalization (implementation contract): reference/denormalization-internals.md
       - Schema: reference/schema.md
-  - Architecture Decisions: adr/README.md
+  - Architecture Decisions:
+      - Index: adr/README.md
+      - "0001 Lineage walks data flow": adr/0001-lineage-walks-data-flow-not-orchestration.md
+      - "0002 validate_* vs dry_run": adr/0002-validate-not-dryrun-pre-flight.md
+      - "0003 Dataset dev versioning": adr/0003-dataset-dev-versioning-model.md
+      - "0004 PEP 440 dataset versions": adr/0004-dataset-version-uses-pep440.md
+      - "0005 Dev-versioning delivery (historical)": adr/0005-dev-versioning-delivery-sequence.md
+      - "0006 Bag-oriented data movement": adr/0006-bag-oriented-data-movement.md
+      - "0007 Annotation builders are public API": adr/0007-annotation-builders-public-api.md
+      - "0008 Estimate bypasses bag pipeline (superseded)": adr/0008-estimate-bag-size-bypasses-bag-pipeline.md
+      - "0009 One commit method": adr/0009-unified-commit-output-assets.md
+      - "0010 Execution registry and state machine": adr/0010-local-execution-registry-and-state-machine.md
+      - "0011 Output staging and commit bag": adr/0011-execution-output-staging-and-commit-bag.md
+      - "0012 Bag reachability, format, cache": adr/0012-dataset-bag-reachability-format-and-cache.md
+      - "0013 Schema reuse and bounded URLs": adr/0013-catalog-schema-reuse-and-bounded-urls.md
+      - "0014 Workspace and denormalization engine": adr/0014-local-workspace-and-denormalization-engine.md
+      - "0015 Feature API": adr/0015-feature-api-read-surface-and-writes.md
+      - "0016 FK-reachable element scope": adr/0016-fk-reachable-element-scope-and-adapters.md
+      - "0017 Splits and subsamples": adr/0017-splits-and-subsamples.md
+      - "0018 Dataset provenance edges": adr/0018-dataset-provenance-edges.md
+      - "0019 Lineage walk and provenance closure": adr/0019-lineage-walk-and-provenance-closure.md
+      - "0020 Workflow dirty check": adr/0020-workflow-dirty-check-scope.md
+      - "0021 Design documentation lifecycle": adr/0021-design-documentation-lifecycle.md
   - Configuration:
       - Overview: configuration/overview.md
       - Configuration Groups: configuration/groups.md

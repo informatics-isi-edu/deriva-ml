@@ -1482,8 +1482,8 @@ class TestAmbiguousPaths:
 class TestNewFKPatterns:
     """Test FK patterns not yet covered by existing tests.
 
-    These tests target the gaps identified in the denormalization analysis
-    (docs/denormalization-analysis.md, section "FK Patterns NOT Covered by Tests"):
+    These tests target the FK-pattern gaps identified in the 2026-03
+    denormalization analysis (since deleted; see git history):
 
     - Diamond pattern resolution (Image→Subject direct vs Image→Observation→Subject)
     - Association table as mandatory intermediate (Observation↔ClinicalRecord via M:N)

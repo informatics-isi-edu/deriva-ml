@@ -135,8 +135,6 @@ points are `core/mixins/execution.py::ExecutionMixin.lookup_lineage` and
     producer: neither the origin defined here nor
     `Dataset.current_version` (ADR-0004). Its comment still calls this
     the producer lineage reports.
-  - The contract says lineage "terminates" at the sentinel; dataset roots
-    fall back to member producers (decisions 7–8). Fix after PR #399.
   - `LineageResult.walked_complete`'s docstring says a depth cap clears
     it; only the execution cap does (depth sets `depth_capped`).
 
