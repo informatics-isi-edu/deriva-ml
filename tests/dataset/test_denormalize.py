@@ -857,8 +857,9 @@ class TestCatalogDenormalize:
         - identical row content when keyed on the natural primary key
           (``Image.RID``).
 
-        Lands the cheap smoke test for spec §9 D.2; closes TC-01 of
-        ``docs/audits/2026-05-26-denormalize-audit.md``.
+        Lands the cheap smoke test for test-matrix row D.2
+        (``docs/reference/denormalization-internals.md`` §9); closes
+        denormalize-audit finding TC-01.
         """
         ml_instance, dataset_description = catalog_with_datasets
 
@@ -1787,7 +1788,7 @@ class TestNewFKPatterns:
 
     def test_feature_table_multiple_rows_per_anchor(self, dataset_test, tmp_path):
         """Regression for 2026-05-21 finding A01 (C.4 in the test matrix
-        in ``docs/design/denormalization.md`` §8).
+        in ``docs/reference/denormalization-internals.md`` §9).
 
         When a feature table has N rows per anchor (multi-annotator,
         multi-model-prediction, time-series), the denormalize wide

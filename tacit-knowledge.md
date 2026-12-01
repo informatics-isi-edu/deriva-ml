@@ -422,7 +422,7 @@ judgment as separate fields.
 version pin (can't say which of a parent's 85 versions a child derived
 from) — separate schema decision, own issue.
 
-Spec: `docs/superpowers/specs/2026-08-31-dataset-origin-lineage-design.md`.
+Decision: ADR-0019 (`docs/adr/0019-lineage-walk-and-provenance-closure.md`); spec: `docs/specs/archive/2026-08-30-dataset-origin-lineage-design.md`.
 
 **Codex-review revision (same day):** an independent Codex review of
 the spec forced one behavioral design change and one ordering pivot,

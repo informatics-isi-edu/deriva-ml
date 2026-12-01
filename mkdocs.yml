@@ -28,7 +28,6 @@ plugins:
             line_length: 40
             annotations_path: brief
             inherited_members: true
-            preload_modules: [ semver ]
             filters:
               - "!^_"
               - "^__"
@@ -55,10 +54,9 @@ nav:
       - FK Traversal: reference/fk-traversal.md
       - Bag Export: reference/bag-export.md
       - Denormalization (formal): reference/denormalization.md
+      - Denormalization (implementation contract): reference/denormalization-internals.md
       - Schema: reference/schema.md
-  - Design & Implementation:
-      - Denormalization (implementation contract): design/denormalization-contract.md
-      - Bag-based upload engine: design/bag-based-upload-engine.md
+  - Architecture Decisions: adr/README.md
   - Configuration:
       - Overview: configuration/overview.md
       - Configuration Groups: configuration/groups.md

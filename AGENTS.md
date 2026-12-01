@@ -356,12 +356,10 @@ Don't manually create files in `working_dir / "Execution_Metadata"` - they won't
 
 ### Asset Manifest Architecture
 
-Assets use a manifest-first design (`asset-manifest.json`):
-- Files stored in flat `assets/{Table}/` directories, metadata in the manifest JSON
-- Write-through + fsync on every mutation for crash safety
-- Upload builds ephemeral symlinks into the regex-expected tree at upload time
+Execution outputs are staged manifest-first (ADR-0011):
+- Files are stored in flat `assets/{Table}/` directories; their metadata and per-asset status live in the SQLite `ManifestStore` (`local_db/manifest_store.py`), the single source of truth
+- `commit_output_assets` builds a commit bag from the manifest (hardlinked files) and loads it with `BagCatalogLoader`; the restart unit is the whole execution's bag, not a row
 - Metadata directory order must match `sorted(metadata_columns)` — `upload_layout.asset_table_upload_spec()` and `bag_commit._add_asset_rows_to_bag()` both read columns through `model.asset_metadata_sorted()`
-- Per-asset status tracking enables upload resume after crashes
 
 ### Workflow Deduplication
 
@@ -426,10 +424,12 @@ reachable tables; deriva-ml supplies a `_SnapshotAwareCatalogBagBuilder`
 subclass that pins to a catalog snapshot and applies the per-table
 traversal policy.
 
-`estimate_bag_size` uses RID-union semantics: it fetches RID lists from
-all FK paths to each table and computes `set.union()` for exact counts.
-This handles the case where the same table is reachable via multiple
-FK paths with overlapping or disjoint rows.
+`build_bag` and `estimate_bag_size` share one client-side reachability
+pass (`DatasetBagBuilder._compute_rid_sets` →
+`dataset/_reachability.py`): it computes the exact RID set reachable in
+each table, so a table reached by several FK paths is counted once.
+Dataset bags are written as one de-duplicated CSV per table (Format B).
+See ADR-0012.
 
 ### ExecutionConfiguration Assets
 
@@ -441,11 +441,14 @@ rather than comparing directly to string lists.
 
 `src/deriva_ml/model/annotations.py` (and its re-exports through
 `src/deriva_ml/model/__init__.py`) is the documented public API for the
-`deriva-skills/use-annotation-builders` Codex skill. Every builder
-class — `Display`, `VisibleColumns`, `VisibleForeignKeys`,
+`deriva-skills/use-annotation-builders` Codex skill. The builder
+classes — `Display`, `VisibleColumns`, `VisibleForeignKeys`,
 `TableDisplay`, `ColumnDisplay`, `PseudoColumn`, `FacetList`, plus
-supporting enums/records/context constants — is consumed externally and
-must preserve its `.tag` class attribute and `.to_dict()` method.
+supporting enums/records/context constants — are consumed externally and
+must preserve their `.to_dict()` method; the five `AnnotationBuilder`
+subclasses (`Display`, `VisibleColumns`, `VisibleForeignKeys`,
+`TableDisplay`, `ColumnDisplay`) must also preserve their `.tag` class
+attribute.
 `DerivaML.apply_annotations()` is the documented apply entry point and
 must keep its zero-required-arg signature.
 
@@ -470,6 +473,9 @@ documented formally in `docs/reference/`:
 - `docs/reference/denormalization.md` — the wide-table
   (`get_denormalized_*`) rules (`row_per` / `via` / selector / return
   types).
+- `docs/reference/denormalization-internals.md` — the maintainer
+  implementation contract behind those rules (pipeline, state
+  ownership, fetcher/INSERT contracts, fragility map, test matrix).
 
 Each rule is tagged `[engine: deriva-py]` (enforced upstream in
 `deriva/bag/`) or `[deriva-ml]`, and every worked example is verified
@@ -477,3 +483,15 @@ against a demo catalog. These docs are RAG-indexed as `ml-docs`
 (searchable via `rag_search(doc_type="ml-docs")`) once on `main` —
 consult them when answering questions about what a bag includes or how
 denormalization shapes a frame.
+
+### Design docs
+
+- `docs/adr/` — accepted decisions (`NNNN-<slug>.md`, indexed in
+  `docs/adr/README.md`). Never renumber or delete an ADR; amend it or
+  mark it superseded.
+- `docs/specs/` — specs for work in flight (`YYYY-MM-DD-<slug>.md`);
+  `docs/plans/` — their implementation plans, same date and slug.
+- When the work ships: record the decision in an ADR (and update
+  `docs/reference/` if the behaviour contract changed), move the spec to
+  `docs/specs/archive/` with a line in its README, and delete the plan.
+- Delete vestigial docs outright; no "moved to" stubs. See ADR-0021.

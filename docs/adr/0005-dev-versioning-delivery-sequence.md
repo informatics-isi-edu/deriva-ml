@@ -1,7 +1,17 @@
 # ADR-0005: Dev-versioning delivery — seven sequenced PRs
 
 Date: 2026-05-09
-Status: Accepted (with one deviation at delivery — see "Delivery outcome" below)
+Status: Historical
+
+## Amendment (2026-12-01)
+
+- This is the delivery record for ADR-0003 and ADR-0004, not a standing
+  decision. The work shipped as 1.34.0 (see "Delivery outcome"), and the
+  decisions live in those two ADRs. Two out-of-repo follow-ups listed
+  below were never built: dev-aware cite URLs (`Dataset.cite()`, the
+  `cite_url` fields) and deletion-aware diff (`is_dirty` /
+  `release_diff` / `compare_versions` still do not detect deleted rows).
+  Both will become issues.
 
 ## Delivery outcome (added 2026-05-10)
 

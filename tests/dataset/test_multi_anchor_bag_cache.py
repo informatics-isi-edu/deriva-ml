@@ -1,5 +1,5 @@
-"""Integration tests for multi-anchor bag-cache scenarios (§3.E from
-``docs/design/deriva-ml-audit-2026-05-phase2-dataset.md``).
+"""Integration tests for multi-anchor bag-cache scenarios (§3.E of the
+2026-05 dataset audit).
 
 What this file covers
 ---------------------

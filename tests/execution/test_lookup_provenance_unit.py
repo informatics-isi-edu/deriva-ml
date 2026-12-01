@@ -5,7 +5,7 @@ Task 8 closure seams: snapshot availability, binding scans, and
 ``ml.calls`` recording) so the closure walk is exercised entirely offline.
 
 Scope pinned here is Task 10's slice of the design
-(``docs/superpowers/specs/2026-08-31-lookup-provenance-design.md``):
+(``docs/specs/archive/2026-08-31-lookup-provenance-design.md``; decisions in ADR-0019):
 
 - root typology + root-version resolution rule (§3),
 - ``ArcKind.root`` at depth 0 and ``ArcKind.consumption`` arcs carrying

@@ -1,8 +1,7 @@
 """Tests for ``PendingSummary`` Pydantic models + the surviving
 production-call-site shape.
 
-The pending-rows write surface was retired in Phase 3 cleanup per
-``docs/design/deriva-ml-audit-2026-05-phase3-execution.md`` §1.5;
+The pending-rows write surface was retired in the Phase 3 cleanup;
 ``ExecutionStateStore.pending_summary_rows`` now always returns
 ``[]``. The ``PendingSummary`` / ``WorkspacePendingSummary``
 Pydantic models survive (they read whatever the store returns), so

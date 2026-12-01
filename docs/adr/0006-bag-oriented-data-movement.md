@@ -1,7 +1,55 @@
 # ADR-0006: Bag-oriented data movement — bag is the unifying artifact
 
 Date: 2026-05-10
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+The bag pipeline shipped, but several details below landed differently
+or were dropped. The current decisions are in
+[ADR-0011](0011-execution-output-staging-and-commit-bag.md),
+[ADR-0012](0012-dataset-bag-reachability-format-and-cache.md),
+[FK Traversal](../reference/fk-traversal.md) and
+[Bag Export](../reference/bag-export.md).
+
+Shipped differently:
+
+- **Cache key.** The cache is not content-addressed by BDBag checksum,
+  and identical-content bags do not share an entry. Client-built bags
+  are keyed `{spec_hash[:16]}_{snapshot}`, and S3 bags by the archive
+  SHA-256. One `Dataset` anchor is recorded per bag. No migration helper
+  was written (ADR-0012).
+- **Commit bag.** It is built from the execution's `ManifestStore`, not
+  `LocalDBDataSource` (`execution/bag_commit.py::build_execution_bag`).
+  It is loaded with `DanglingFKStrategy.PRESERVE`, is transient, and has
+  no MINID (ADR-0011).
+- **MINIDs.** A MINID is minted only on request (`use_minid` plus an S3
+  bucket). Client-built, clone and commit bags have none.
+- **Clone anchors.** `catalog/clone_via_bag.py::clone_via_bag` anchors on
+  `Dataset` `RIDAnchor`s, from `root_rid` or the caller, and expands them
+  to every nested dataset. It does not use `TableAnchor("*")`. Clone
+  bags stay per-FK-path (Format A); dataset bags are one CSV per table
+  (Format B; ADR-0012).
+- **Policy fields.** `DanglingFKStrategy` has four values, including
+  `PRESERVE`. `AssetMode` has three. The policy also gained
+  `terminal_tables`, `content_on_conflict`, `match_by_columns`,
+  `preserve_provenance` and `intentional_cycles` (see FK Traversal).
+- **Asset layout.** The two producers write different asset layouts:
+  `BagBuilder` writes `data/asset/{table}/{rid}/` and `CatalogBagBuilder`
+  writes `data/asset/{rid}/{table}/`. This is a known deviation in
+  ADR-0012.
+
+Abandoned:
+
+- `PathAnchor`.
+- `schema_io.metadata_to_typed_schema_defs` and
+  `ermrest_model_to_metadata`.
+- `BagDatabase.orphans`: orphan handling exists only in
+  `BagCatalogLoader`.
+- Association hops being exempt from `max_depth`: every hop counts.
+- "Every bag has a MINID".
+- The `load_cifar10` rewrite onto `BagBuilder`: the CIFAR loader (now in
+  deriva-ml-cifar-example) runs executions and `commit_output_assets`.
 
 ## Context
 
@@ -850,11 +898,12 @@ called out in the commit message.
 - ADR-0001: Lineage walks data flow, not orchestration.
 - ADR-0003: Dataset dev-versioning model.
 - CONTEXT.md "Bag producer/consumer model" section.
-- `src/deriva_ml/dataset/catalog_graph.py` — the dataset-side
-  walker `CatalogBagBuilder` generalizes.
+- `src/deriva_ml/dataset/catalog_graph.py` (since deleted; see git
+  history) — the dataset-side walker `CatalogBagBuilder` generalizes.
 - `src/deriva_ml/catalog/clone.py` — the catalog-side walker
   `CatalogBagBuilder` + `BagCatalogLoader` replace.
 - `src/deriva_ml/model/*` — the consumer-side primitives moving
   upstream.
-- `deriva-ml-model-template/src/scripts/load_cifar10.py` — the
-  constructive-producer case driving `BagBuilder`'s design.
+- `deriva-ml-cifar-example/src/scripts/load_cifar10.py` (formerly in
+  deriva-ml-model-template) — the constructive-producer case driving
+  `BagBuilder`'s design.

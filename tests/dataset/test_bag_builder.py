@@ -18,7 +18,7 @@ The bag-content equivalence harness that gated the cutover from
 it served its purpose (verified row-set + asset (RID, MD5)
 equivalence on ``catalog_with_datasets``), then was deleted
 along with ``CatalogGraph`` itself. See
-``docs/design/dataset-bag-cutover-2026-05.md`` in deriva-ml for
+``docs/specs/archive/2026-05-13-dataset-bag-cutover.md`` in deriva-ml for
 the design and the verified-equivalence record.
 """
 

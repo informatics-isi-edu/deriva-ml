@@ -1,8 +1,6 @@
 """Signature parity check for the ``DatasetLike`` protocol (audit §3.C).
 
-The audit
-(``docs/design/deriva-ml-audit-2026-05-phase2-dataset.md`` §3.C)
-flagged that the two concrete implementations of
+The 2026-05 dataset audit (§3.C) flagged that the two concrete implementations of
 :class:`~deriva_ml.interfaces.DatasetLike` — :class:`Dataset` (live
 catalog) and :class:`DatasetBag` (downloaded bag) — had drifted to
 the point where the protocol was "more aspirational than

@@ -1,7 +1,6 @@
 """Unit tests for `DerivaML.from_context`, `cite`, `chaise_url`.
 
-Closes coverage gaps audited at
-``docs/design/deriva-ml-audit-2026-05-phase3-core.md`` §C.2 and §C.3.
+Closes coverage gaps found in the 2026-05 core audit (§C.2 and §C.3).
 
 All tests here are **pure unit tests** — no live catalog, no
 ``test_ml`` fixture. The class methods under test are exercised

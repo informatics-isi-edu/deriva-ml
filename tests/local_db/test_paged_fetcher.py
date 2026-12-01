@@ -215,7 +215,7 @@ class TestFetchByRids:
         that suppressed the second-call network request for overlapping
         RIDs. That dedup was removed when finding A01 showed it could
         not be made safe for non-PK ``rid_column`` values (see
-        ``docs/design/denormalization.md`` §4). The new contract is:
+        ``docs/reference/denormalization-internals.md`` §4). The new contract is:
         the server is the authority for what rows match; the database's
         UNIQUE constraint via INSERT-OR-IGNORE prevents the second
         call's writes from crashing or duplicating. Test reflects that:
@@ -458,7 +458,7 @@ class TestFetchByRids:
         assert _rows_count(engine, table) == 5
 
     def test_fetch_by_fk_column_multiple_rows_per_value(self, engine):
-        """B.4 in the test matrix (``docs/design/denormalization.md`` §8):
+        """B.4 in the test matrix (``docs/reference/denormalization-internals.md`` §9):
         ``fetch_by_rids`` filtering on an FK column where multiple rows
         share the same FK value must fetch ALL matching rows, not collapse
         to one per FK.
@@ -639,7 +639,7 @@ class TestFetchedRids:
         """After ``fetch_predicate``, ``fetched_rids`` (passing the target
         table) returns the set actually present in the engine.
 
-        Post-stateless-refactor (``docs/design/denormalization.md`` §4),
+        Post-stateless-refactor (``docs/reference/denormalization-internals.md`` §4),
         ``fetched_rids`` reads directly from the engine; callers must
         pass ``target_table`` so the fetcher knows which SQLAlchemy
         table to read.

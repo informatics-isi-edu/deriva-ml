@@ -41,7 +41,7 @@ ASSETS_TABLE = "execution_state__assets"
 # Row-per-record staging for feature writes. Replaces the earlier file-based
 # FeatureEntry/FEATURES_TABLE mechanism (which wrote values to per-feature .jsonl
 # files and tracked them by values_path). One mechanism, one storage layer.
-# See docs/superpowers/specs/2026-04-22-feature-api-consistency-design.md §Architecture.
+# See ADR-0015 (docs/adr/0015-feature-api-read-surface-and-writes.md).
 FEATURE_RECORDS_TABLE = "execution_state__feature_records"
 
 

@@ -72,7 +72,7 @@ this planner enforces (Row grain, Column projection, Column hoisting,
 Downstream-leaf rejection, Path ambiguity, Anchor disposition), the full pipeline
 (planner → row-population → SQL emission), the state-ownership model,
 and the fragility map for the denormalize subsystem all live in
-``docs/user-guide/denormalization.md`` — start there when touching
+``docs/reference/denormalization-internals.md`` — start there when touching
 anything in this module. All methods are
 underscore-prefixed because they are private from the user's
 perspective.
@@ -179,8 +179,7 @@ Why a separate module
 The planner is ~1100 LoC of algorithmic code with a narrow consumer
 set (four call sites in total). ``DerivaModel`` is a wide-fan-out
 class touched by every mixin in the codebase, and bundling the
-planner in there muddied its responsibility. Phase 3 (audit §5.2 in
-``docs/archive/2026-05-audit-working-drafts/deriva-ml-audit-2026-05-phase2-model.md``)
+planner in there muddied its responsibility. The Phase 3 cleanup
 extracted the planner into this module so:
 
 * ``DerivaModel`` becomes a pure introspection class (~1100 LoC,
@@ -1834,7 +1833,7 @@ class DenormalizePlanner:
         # Image). On subject-partitioned datasets the membership association is
         # empty, so that discard produced a silently-empty result. Retain every
         # distinct route; the consumer UNIONs them (SQL `UNION` dedups identical
-        # output rows). See docs/superpowers/specs/2026-06-16-denormalize-fk-reachable-paths-design.md.
+        # output rows). See ADR-0016.
         deduplicated_paths: list[list[Table]] = []
         seen_path_sigs: set[tuple[str, ...]] = set()
         for path in table_paths:

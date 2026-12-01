@@ -87,7 +87,7 @@ class TestDownloadCacheLifecycle:
     def test_non_materialized_download(self, catalog_manager: CatalogManager, tmp_path: Path):
         """Download with materialize=False results in a holey or materialized cache.
 
-        Post-cutover (docs/design/bag-client-cutover-2026-05.md) the cache
+        Post-cutover (ADR-0012) the cache
         status is determined by walking ``fetch.txt`` for missing files
         rather than a separate ``validated_check.txt`` marker, so a
         non-materialized bag with unresolved entries surfaces as
@@ -261,7 +261,7 @@ class TestMultiVersionCache:
 class TestCacheStatusTransitions:
     """Unit tests for cache status transitions using filesystem manipulation.
 
-    Post-cutover (docs/design/bag-client-cutover-2026-05.md), bags live at
+    Post-cutover (ADR-0012), bags live at
     ``{cache_dir}/bags/{checksum}/Dataset_{rid}/`` and are tracked in the
     ``BagCacheIndex`` SQLite reverse index. The transitions are:
 

@@ -1,7 +1,59 @@
 # ADR-0003: Dataset dev versioning — every mutation lands on dev, release is the only path to a released version
 
 Date: 2026-05-09
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+- **Every version row names a producer.** The
+  [provenance contract](../reference/provenance-contract.md) governs:
+  `Dataset_Version.Execution` must name a producing execution, using the
+  unknown-provenance sentinel when none is known. The "(or `NULL` if
+  none)" below is superseded. Known deviation (follow-up): NULL is still
+  written by:
+  - `Dataset.release(execution=None)`;
+  - `Dataset.mark_dev(execution=None)`;
+  - member mutations without an `execution_rid`;
+  - every dataset-type change.
+
+  All of these go through `Dataset._create_or_advance_dev_row` or
+  `release`, and `audit_provenance` reports a NULL producer on the current
+  released row as a violation. These dev-row and release writes also skip
+  the contract's no-input check
+  (`provenance_enforcement.ensure_artifact_producer_has_input`).
+- **Open question: overwritten authorship.** Dev mutations and
+  `release()` overwrite the row's `Execution`, so a row names only its
+  last mutator or its releaser. The contract (dataset-version output
+  edge), lineage `version_history` and the closure's `version_authorship`
+  arc ([ADR-0019](0019-lineage-walk-and-provenance-closure.md)) all read
+  the column as per-version authorship, so an execution that mutated a
+  dataset during a dev period loses its output edge. Unresolved; an issue
+  will track it.
+- **Dev versions may be execution inputs.** The rule below that "a dev
+  version must never appear as the recorded version of an Execution's
+  consumed dataset" is withdrawn. A dev version may be pinned as an
+  input: it resolves to live state and can drift (contract,
+  §Reproducibility). Released versions remain the reproducible choice.
+- **Scope of "every mutation".** Adding or removing a dataset type also
+  flips the dataset to dev (`Dataset.add_dataset_type`,
+  `add_dataset_types`, `remove_dataset_type`). Setting
+  `Dataset.description` does not.
+- **Drift mechanism.** `CatalogGraph` and `_diff_between` do not exist.
+  Drift counts come from `Dataset._iter_drift_counts`, which runs over
+  `DatasetBagBuilder.aggregate_queries`. Its time bounds are version-row
+  `RMT` anchors (`_release_diff_bounds`, `_resolve_version_to_rmt`), not
+  snapshot timestamps. The rule is stated in
+  [bag-export.md](../reference/bag-export.md).
+- **Dev-aware citation was never built.** There is no `Dataset.cite()`.
+  `DerivaML.cite()` pins the latest catalog snapshot unless
+  `current=True` and does not consult dataset versions. Follow-up (see
+  ADR-0005).
+- Known deviation (follow-up): `delete_dataset_members` advances `.devN`
+  on a non-empty call even when no membership row matched. The rule
+  below says only calls that change a row advance it.
+- `_increment_dataset_version` survives as a private force-bump that only
+  tests call. Its docstring's claim that the clone path uses it is
+  false. Follow-up: remove it or correct the docstring.
 
 ## Context
 

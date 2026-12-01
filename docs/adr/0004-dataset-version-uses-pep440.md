@@ -1,7 +1,20 @@
 # ADR-0004: `DatasetVersion` uses PEP 440, not semver
 
 Date: 2026-05-09
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+- The method is `DatasetVersion.next_release(bump: VersionPart)`. The
+  parameter is `bump`, not `component`, matching `Dataset.release(bump,
+  ...)` (`dataset/aux_classes.py::DatasetVersion.next_release`).
+- Known deviations (follow-ups), both against "`is_devrelease` replaces
+  any string-pattern check":
+  - `DatasetMixin.bootstrap_config` detects dev labels by testing for
+    `".dev"` / `".post"` substrings.
+  - `execution/provenance_audit.py::audit_provenance` orders versions by
+    int-splitting labels instead of by PEP 440, so dev labels sort lowest
+    (see [ADR-0019](0019-lineage-walk-and-provenance-closure.md)).
 
 ## Context
 

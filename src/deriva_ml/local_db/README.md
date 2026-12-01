@@ -97,18 +97,16 @@ DatasetBag.get_denormalized_as_dataframe ─> Denormalizer(bag).as_dataframe(...
 
 ## Further reading
 
-- **Primary design reference:** `docs/user-guide/denormalization.md` —
-  single-source-of-record user guide + architecture, state-ownership
-  model, fetcher / INSERT contracts, six named semantic rules, fragility
-  map, and test matrix. Start here. The horizontal-rule divider
-  separates the user-tier prose (above) from the `# Implementation
-  contract` engineering reference (below).
-- **Workspace layout (ATTACH'd schema files, registries):**
-  `docs/superpowers/specs/2026-04-15-unified-local-db-design.md`
-  and `…/2026-04-15-unified-local-db-phase2-design.md`. Still
-  authoritative for storage; superseded by
-  `docs/user-guide/denormalization.md` wherever they overlap on
-  fetcher/INSERT semantics.
-- **Implementation plans (historical):**
-  `docs/superpowers/plans/archive/` — point-in-time records of
-  past implementation work. Do not cite as current design.
+- **Decisions:** `docs/adr/0014-local-workspace-and-denormalization-engine.md`
+  (workspace layout, cached reads, the denormalize engine) and
+  `docs/adr/0011-execution-output-staging-and-commit-bag.md`
+  (`ManifestStore`).
+- **Denormalize rules:** `docs/reference/denormalization.md` — the six
+  named semantic rules. The example-led tutorial is
+  `docs/user-guide/denormalization.md`.
+- **Implementation contract:** `docs/reference/denormalization-internals.md`
+  — architecture, state ownership, fetcher / INSERT contracts,
+  fragility map and test matrix. Start here when changing the engine.
+- **History:** the Phase 1 / Phase 2 design specs are archived in
+  `docs/specs/archive/` (`2026-04-15-unified-local-db-*`). Do not cite
+  them as current design.

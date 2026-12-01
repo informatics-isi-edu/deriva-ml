@@ -4,13 +4,12 @@ Defines the executions table in the workspace main.db:
 
 - ``execution_state__executions``: per-execution registry row.
 
-The earlier design (per ``2026-04-18-sqlite-execution-state-design.md``)
-also defined ``execution_state__pending_rows`` and
+The earlier design (``docs/specs/archive/2026-04-18-sqlite-execution-state-design.md``;
+the decisions that still hold are in ADR-0010) also defined ``execution_state__pending_rows`` and
 ``execution_state__directory_rules`` tables for an upload-engine
 that was superseded by the bag-commit path before its writer
-shipped. That surface was retired in the Phase 3 cleanup
-(audit ``docs/archive/2026-05-audit-working-drafts/deriva-ml-audit-2026-05-phase3-execution.md``
-§1.5). Three reader methods —
+shipped. That surface was retired in the Phase 3 cleanup.
+Three reader methods —
 :meth:`ExecutionStateStore.count_pending_rows`,
 :meth:`~ExecutionStateStore.count_pending_by_kind`,
 :meth:`~ExecutionStateStore.pending_summary_rows` — survive as

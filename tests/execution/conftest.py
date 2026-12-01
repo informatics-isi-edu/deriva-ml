@@ -1,8 +1,6 @@
 """Test-scoped fixtures for ``tests/execution/``.
 
-The audit at
-``docs/design/deriva-ml-audit-2026-05-phase3-execution.md`` §C.S6
-flagged a state-leakage risk specific to the execution test suite:
+The 2026-05 execution audit (§C.S6) flagged a state-leakage risk specific to the execution test suite:
 
     ``deriva_ml.execution.runner._multirun_state`` is a module-level
     singleton holding the active parent-execution context. The shared

@@ -17,10 +17,8 @@ the deleted row is gone is **expected to fail** today — that's the
 limitation. If a future change adds cache invalidation, the test will
 ``xpass`` and we can flip it to a real positive assertion.
 
-See:
-- ``docs/audits/2026-05-26-denormalize-audit.md`` — TC-04.
-- ``docs/design/denormalization.md`` §6 Freshness caveat, §7 F3/F4, §8
-  row C.5x.
+See ``docs/reference/denormalization-internals.md`` §6.5 Freshness
+caveat, §7 F3/F4, and §9 row C.5x (denormalize-audit finding TC-04).
 """
 
 from __future__ import annotations
@@ -35,8 +33,8 @@ from deriva_ml import DerivaML
     reason=(
         "Known freshness limitation: the local SQLite cache is "
         "write-through-only and does NOT observe server-side deletions. "
-        "See spec §6 Freshness caveat + §7 F3/F4. Audit finding TC-04 "
-        "(2026-05-26-denormalize-audit.md). xfail makes the limitation "
+        "See docs/reference/denormalization-internals.md §6.5 Freshness "
+        "caveat + §7 F3/F4 (audit finding TC-04). xfail makes the limitation "
         "visible to anyone reading the test suite."
     ),
 )
