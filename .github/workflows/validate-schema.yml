@@ -11,12 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Install uv
         uses: astral-sh/setup-uv@v6
+        with:
+          # Pin uv's interpreter. Without this `uv sync` picks the newest
+          # Python on the runner (3.15), for which rpds-py has no wheel.
+          python-version: '3.12'
       - name: Sync deps
         run: uv sync
       - name: Run validator
