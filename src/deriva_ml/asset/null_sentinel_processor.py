@@ -1,7 +1,7 @@
 """Pre-upload metadata pre-processor for deriva-py's GenericUploader.
 
-Part of the Bug C fix — see
-``docs/superpowers/specs/2026-04-22-bug-c-asset-metadata-design.md``.
+Part of the Bug C fix — see ADR-0011 and
+``docs/specs/archive/2026-04-22-bug-c-asset-metadata-design.md``.
 """
 
 from __future__ import annotations

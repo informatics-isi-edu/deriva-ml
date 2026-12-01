@@ -142,7 +142,7 @@ ds.list_schema_paths()
 raises, even if the request would fail at run time. Inspect the
 returned dict's `ambiguities` and `warnings` lists to find out
 what's wrong before committing to a real call. (See the
-[implementation contract §8.3](../design/denormalization-contract.md)
+[implementation contract §8.3](../reference/denormalization-internals.md)
 for the full envelope and the dry-run invariant.)
 
 ### Arbitrary RID anchors (no dataset required)
@@ -414,9 +414,9 @@ The workflow: `list_schema_paths` → `list_denormalized_columns` →
 
 DerivaML's denormalizer is governed by **six named semantic rules**.
 The [reference](../reference/denormalization.md#formal-rules) gives the
-formal definitions and the
-[implementation contract](../design/denormalization-contract.md) §6.2
-the planner-level language; this is the user-facing summary, grouped by
+formal definitions, and the
+[implementation contract](../reference/denormalization-internals.md) §6.2
+shows where each rule is enforced in the code; this is the user-facing summary, grouped by
 how often you'll meet each rule.
 
 ### Basic behavior (every call)
@@ -563,7 +563,7 @@ joins and pandas integration.
 
 A handful of failure modes are worth knowing about as a user. Each
 is covered in more depth in the
-[implementation contract](../design/denormalization-contract.md).
+[implementation contract](../reference/denormalization-internals.md).
 
 ### `as_dict` is not streaming
 
@@ -577,7 +577,7 @@ Use `as_dict` when downstream code naturally processes one row at
 a time. Don't rely on it to bound memory for very large results.
 
 True streaming is a known gap (audit finding SC-07); see §8.2 of the
-[implementation contract](../design/denormalization-contract.md) for
+[implementation contract](../reference/denormalization-internals.md) for
 the design discussion.
 
 ### Stale local cache (cross-process)
@@ -624,7 +624,7 @@ back to `source="local"` and the live-catalog fetch path is
 disabled. A warning is logged and stashed on the Denormalizer;
 in this revision, the warning surfaces via
 `describe()["warnings"]` as a future improvement (see §8.3.1 in
-the [implementation contract](../design/denormalization-contract.md)).
+the [implementation contract](../reference/denormalization-internals.md)).
 
 User-visible effect: a `Denormalizer` constructed in an
 auth-race window may return whatever rows are already in the
@@ -673,6 +673,6 @@ The full **implementation contract** — pipeline architecture, state
 ownership, the `PagedFetcher` / `_insert_rows` contracts, the
 row-completeness invariant, the fragility map, and the test matrix —
 lives in the
-[Denormalization implementation contract](../design/denormalization-contract.md).
+[Denormalization implementation contract](../reference/denormalization-internals.md).
 That document is the authoritative design reference for engineers
 working on the denormalize subsystem; this page is the user-facing guide.

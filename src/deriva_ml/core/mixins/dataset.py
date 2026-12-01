@@ -544,7 +544,7 @@ class DatasetMixin:
         The return shape is aligned with :meth:`estimate_bag_size` and
         is **NOT the same** as the dataset-scoped 13-key plan dict from
         :meth:`Dataset.describe_denormalized`
-        (``docs/user-guide/denormalization.md`` §8.3.2). Do not confuse
+        (``docs/reference/denormalization-internals.md`` §8.3.2). Do not confuse
         the two.
 
         Args:

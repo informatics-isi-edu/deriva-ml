@@ -1,7 +1,32 @@
 # ADR-0007: `deriva_ml.model.annotations` is a public API for `deriva-skills`
 
 Date: 2026-05-13
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+- **The builders are `@dataclass` classes, not Pydantic models.** Every
+  class in `model/annotations.py` is a `@dataclass`, and was when this
+  ADR was written. Wherever the text below says "Pydantic", read
+  "dataclass". The "builder shape is the contract" consequence still
+  holds, but the shape it freezes is the dataclass one: moving the
+  builders to Pydantic would itself be the breaking shape change this
+  ADR warns about. Whether that exception to CLAUDE.md's
+  "Pydantic for user-constructed classes" rule is deliberate is an
+  open follow-up.
+- **Only five builders carry `.tag`.** They are the subclasses of
+  `model/annotations.py::AnnotationBuilder`: `Display`,
+  `VisibleColumns`, `VisibleForeignKeys`, `TableDisplay` and
+  `ColumnDisplay`. These are the classes assigned directly to
+  `table.annotations[Builder.tag]`, and the only ones
+  `TestExternalConsumerContract` checks. The other exported builders
+  (`PseudoColumn`, `FacetList`, `Facet`, `SortKey`, the `*Options`
+  records and so on) have `to_dict()` but no `tag`. They are nested
+  inside a tagged builder's payload, so "every exported builder has
+  `.tag`" below applies only to those five.
+- The Phase 2 model audit cited below was a working draft. It was
+  deleted with `docs/archive/` in the 2026-12 documentation cleanup and
+  can be recovered from git history.
 
 ## Context
 
@@ -13,8 +38,9 @@ classes for Chaise display annotations: `Display`, `VisibleColumns`,
 `FacetUxMode`), and context constants (`CONTEXT_DEFAULT`,
 `CONTEXT_COMPACT`, etc.).
 
-The Phase 2 cleanup audit (`docs/design/deriva-ml-audit-2026-05-phase2-model.md`,
-§1.1) initially flagged the file for deletion: a workspace-wide grep
+The Phase 2 cleanup audit (working draft
+`deriva-ml-audit-2026-05-phase2-model.md`, since deleted; see the
+amendment), §1.1, initially flagged the file for deletion: a workspace-wide grep
 for the builder class names returned **zero hits inside
 `src/deriva_ml/`**. From the deriva-ml package's perspective, every
 exported class in `model/__init__.py`'s `# Annotation builders` block

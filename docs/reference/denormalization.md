@@ -125,8 +125,9 @@ The denormalizer is governed by **six named semantic rules**. This page
 is their canonical definition; the
 [tutorial](../user-guide/denormalization.md) gives the example-led
 version and the
-[implementation contract](../design/denormalization-contract.md) §6.2
-gives the full planner-level language. The six rules answer, in order:
+[implementation contract](denormalization-internals.md) §6.2
+maps each rule to the code that enforces it. The six rules answer, in
+order:
 
 | Rule | Answers |
 |---|---|
@@ -147,12 +148,12 @@ back). Both follow the rules table.
 
 These terms are used precisely and consistently across this page, the
 [tutorial](../user-guide/denormalization.md), and the
-[contract](../design/denormalization-contract.md):
+[contract](denormalization-internals.md):
 
 | Term | Meaning |
 |---|---|
-| **`row_per` table** / **grain** / **sink** / **leaf** | The table whose rows become output rows — one row per instance of it. "Sink" and "leaf" name the same table from the FK-graph side (it has no outbound FK to another requested table). |
-| **upstream / downstream** | Relative to FK direction. In `Subject ◄── Observation ◄── Image` (Image references Observation references Subject), `Image` is **downstream**, `Subject` is **upstream**. A table is downstream of another if you reach it by following FKs *outward* (`A.fk → B.RID`). |
+| **`row_per` table** / **grain** / **sink** / **leaf** | The table whose rows become output rows — one row per instance of it. "Sink" and "leaf" name the same table from the FK-graph side: no other requested table holds an FK to it, so nothing requested is downstream of it. |
+| **upstream / downstream** | Relative to FK direction. In `Subject ◄── Observation ◄── Image` (Image references Observation references Subject), `Image` is **downstream**, `Subject` is **upstream**. `A` is downstream of `B` when `A` holds an FK to `B`, directly or through a chain (`A.fk → B.RID`). Following FKs *outward* from a table leads *upstream*. |
 | **anchor** | A dataset member — a specific row of a member table — that scopes the output. The anchor *set* is the dataset's members, taken recursively across nested datasets. (Used interchangeably with "member"; "anchor" is the precise term once it's serving as a scope.) |
 | **in scope** | A `row_per` row is in scope if it is **FK-reachable from some anchor**, in either direction — not necessarily a direct dataset member. |
 | **transparent intermediate** | An association table on a join path between two requested tables. It is joined *through* but contributes **no columns** (a "bridge"). Feature-association tables are transparent intermediates too. |
@@ -171,19 +172,22 @@ These terms are used precisely and consistently across this page, the
 (see [FK-reachable scoping](#fk-reachable-scoping)).
 
 **Auto-inference (the default).** Build a directed graph over
-`include_tables ∪ via` whose edges are **direct** FK references between
-domain tables (`A.fk_col → B.RID`). **Read the arrow as "A holds the FK,
-so A is *downstream* of B"** — the edge points from the table that *has*
-the foreign key toward the table it *references*. (e.g. `Image.Subject →
-Subject.RID` means `Image` is downstream of `Subject`; in
-`Subject ◄ Observation ◄ Image`, `Image` is the most-downstream table.)
-Association tables — M:N bridges and feature-association tables — are
-**not** edges here: two tables linked only *through* an association
-establish no downstream direction between them (the bridge is a 1:1:1
-hop, not a fan-out). The **sinks** of this graph (tables with **no
-outbound edge** — i.e. they hold no FK to another requested table, so
-nothing is downstream of them) are the `row_per` candidates,
-restricted to `include_tables` — a `via` table participates in the graph
+`include_tables ∪ via` in which an edge **points downstream**: there is
+an edge `B → A` when `A` holds an FK to `B` (`A.fk_col → B.RID`).
+The FK can be direct, or reached through a chain of other domain
+tables that are not themselves requested. For example,
+`Image.Subject → Subject.RID` gives the edge `Subject → Image`, so
+`Image` is downstream of `Subject`. In `Subject ◄ Observation ◄ Image`,
+`Image` is the most-downstream table. Association tables (M:N bridges
+and feature-association tables) do **not** create edges between the
+tables they link. Two tables linked only *through* an association have
+no downstream direction between them, because the bridge is a 1:1:1
+hop, not a fan-out.
+
+The **sinks** of this graph are the `row_per` candidates. A sink is a
+table with **no outbound edge**: no other requested table holds an FK
+to it, directly or through a chain, so nothing is downstream of it.
+Only `include_tables` count. A `via` table participates in the graph
 but can never be the grain, since its columns aren't projected. Then:
 
 - **exactly one sink** → that table is `row_per`;
@@ -199,8 +203,9 @@ but can never be the grain, since its columns aren't projected. Then:
 
 **Explicit `row_per`.** Must name a table in `include_tables` (it has no
 meaning if its columns aren't in the output) — otherwise `ValueError`.
-Setting it to a table *downstream* of another requested table is
-rejected — see [Downstream-leaf rejection](#downstream-leaf-rejection).
+Setting it to a table that has another requested table *downstream* of
+it is rejected — see
+[Downstream-leaf rejection](#downstream-leaf-rejection).
 `[deriva-ml]`
 `src/deriva_ml/local_db/denormalizer.py::Denormalizer.as_dataframe`
 (`row_per` argument; sink-finding is
@@ -219,7 +224,7 @@ the explicit "route through this table but don't project it" knob, used
 to resolve a [path ambiguity](#path-ambiguity) without cluttering the
 output. Feature names (e.g. `"Image_Classification"`) in `include_tables`
 are resolved to the underlying feature-association table before
-projection (see [the contract §8.4](../design/denormalization-contract.md)).
+projection (see [the contract §8.4](denormalization-internals.md)).
 
 **"Transparent" is a topology heuristic, not a purity judgment — and you
 can override it.** A table is treated as a transparent intermediate when
@@ -277,7 +282,7 @@ every feature row is kept, multiplying the `row_per` count. Passing
 `ValueError`. `selector` is accepted by `get_denormalized_as_dataframe`
 and `get_denormalized_as_dict` only.
 `[deriva-ml]` `src/deriva_ml/local_db/denormalize.py::_denormalize_impl`
-(the SQL join + projection); `src/deriva_ml/feature/__init__.py::FeatureRecord`
+(the SQL join + projection); `src/deriva_ml/feature.py::FeatureRecord`
 for the built-in selectors.
 
 <a id="downstream-leaf-rejection"></a>
@@ -285,8 +290,8 @@ for the built-in selectors.
 
 **An explicit `row_per` with a downstream requested table is rejected.**
 If you pass `row_per=` and another table in `include_tables` is
-*downstream* of it (i.e. `row_per` has an outbound FK path to that
-table), the planner raises `DerivaMLDenormalizeDownstreamLeaf` rather
+*downstream* of it (i.e. that table holds an FK to `row_per`, directly
+or through a chain), the planner raises `DerivaMLDenormalizeDownstreamLeaf` rather
 than silently aggregating. One row per `row_per` would require
 collapsing many downstream rows per `row_per` row, and aggregation is
 not a denormalize concern. Resolve by dropping `row_per` (let
@@ -321,10 +326,10 @@ determined by its table and reachability.**
 
 **"Reaches a `row_per` row" is direction-agnostic.** An anchor reaches
 `row_per` if there is *any* FK chain connecting the anchor's table and
-`row_per`, **in either direction** — the anchor either sits upstream of
-`row_per` (its columns get hoisted onto the `row_per` rows it points to)
-or downstream (it points *at* `row_per`, scoping which `row_per` rows are
-in play). Both serve as a filter on the output. A reader who assumes
+`row_per`, **in either direction**. Either the anchor sits upstream of
+`row_per` (the `row_per` rows point at it, and its columns get hoisted
+onto them), or it sits downstream (it points *at* `row_per`, scoping
+which `row_per` rows are in play). Both serve as a filter on the output. A reader who assumes
 "reaches" means strictly-downstream-only would wrongly drop the upstream
 case. In the table below, **"FK-connected to `row_per`"** means exactly
 this either-direction relationship — the anchor sits upstream of
@@ -333,7 +338,7 @@ this either-direction relationship — the anchor sits upstream of
 | Case | Anchor table | Reaches a `row_per` row? | Contribution |
 |---|---|---|---|
 | 1 | `== row_per` | — | one output row (itself, upstream hoisted) |
-| 2 | `∈ include_tables`, FK-connected to `row_per` | yes | filter-only (appears via the `row_per` row that hoists or points at it) |
+| 2 | `∈ include_tables`, FK-connected to `row_per` | yes | filter-only (appears via the `row_per` row that hoists it, or that it points at) |
 | 3 | `∈ include_tables`, FK-connected to `row_per` | no | one **orphan** row — its columns populated, `row_per`-side columns `NULL` (LEFT-JOIN shape) |
 | 4 | `∉ include_tables`, FK-connected to `row_per` | yes | filter-only (no row of its own — its columns aren't projected) |
 | 5 | `∉ include_tables`, FK-connected to `row_per` | no | silently dropped (would not affect output) |
@@ -399,8 +404,9 @@ Pinned by
 `tests/local_db/test_denormalize_fk_reachable_paths.py::test_only_row_per_element_drives_routes`
 and
 `tests/dataset/test_denormalize.py::TestDenormalize::test_denormalize_row_per_grain_no_cartesian`.
-Spec:
-`docs/superpowers/specs/2026-06-16-denormalize-fk-reachable-paths-design.md`.
+Decision: [ADR-0016](../adr/0016-fk-reachable-element-scope-and-adapters.md).
+Design record:
+[2026-06-16 denormalize FK-reachable paths](../specs/archive/2026-06-16-denormalize-fk-reachable-paths-design.md).
 
 <a id="return-shapes"></a>
 ### Return shapes
@@ -415,8 +421,8 @@ The four entry points return distinct types — pick by what you need:
   **generator**, *not* a list — iterate it (`for row in ...`), don't
   index it. Each `dict` keys on `Table.column` labels. (The full result
   is materialized internally before the first row is yielded — a
-  streaming *interface*, not a lower-memory algorithm; audit finding
-  SC-07.)
+  streaming *interface*, not a lower-memory algorithm; see
+  [the contract §8.2](denormalization-internals.md).)
 - **`list_denormalized_columns(...)` → `list[tuple[str, str]]`.**
   Model-only, no data fetch: the `(column_name, column_type)` pairs the
   frame *would* have. Runs the same Row-grain / Downstream-leaf /
@@ -432,8 +438,8 @@ Full method signatures (parameters, defaults, raised exceptions) are
 auto-generated from the docstrings in the
 [DatasetBag API reference](../api-reference/dataset_bag.md); the
 behavioral contracts for each method are in
-[the contract §8](../design/denormalization-contract.md), and the 13-key
-`describe()` shape in [§8.3.2](../design/denormalization-contract.md).
+[the contract §8](denormalization-internals.md), and the 13-key
+`describe()` shape in [§8.3.2](denormalization-internals.md).
 
 `[deriva-ml]`
 `src/deriva_ml/dataset/dataset_bag.py::get_denormalized_as_dataframe`
@@ -636,9 +642,13 @@ single-column RID FKs (the common case) hits neither.
 - [Denormalization tutorial](../user-guide/denormalization.md) — the
   gentle, example-led introduction to the six rules (this reference is
   its formal counterpart).
-- [Denormalization implementation contract](../design/denormalization-contract.md)
+- [Denormalization implementation contract](denormalization-internals.md)
   — the maintainer-facing design contract (state model, fetcher/INSERT
   contracts, fragility map, test matrix).
+- [ADR-0014](../adr/0014-local-workspace-and-denormalization-engine.md)
+  (the engine and workspace) and
+  [ADR-0016](../adr/0016-fk-reachable-element-scope-and-adapters.md)
+  (FK-reachable element scope) — the decisions behind this page.
 - [Bag Export](bag-export.md) — **how the bag this page reshapes was
   produced** (anchors, traversal policy, the export spec). Denormalization
   runs *after* export, on the rows the bag already contains.

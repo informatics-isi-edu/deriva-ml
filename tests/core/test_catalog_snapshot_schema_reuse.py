@@ -1,7 +1,7 @@
 """Unit tests for catalog_snapshot() schema reuse (no redundant /schema fetch).
 
-These tests verify the performance fix from
-docs/superpowers/specs/2026-06-13-estimate-bag-size-perf-design.md:
+These tests verify the performance fix recorded in ADR-0013
+(docs/adr/0013-catalog-schema-reuse-and-bounded-urls.md):
 a snapshot DerivaML reuses the live instance's already-parsed schema
 instead of re-fetching /schema from the server.
 """

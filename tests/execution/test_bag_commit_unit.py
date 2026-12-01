@@ -1,8 +1,6 @@
 """Unit tests for ``bag_commit`` helpers with mocked collaborators.
 
-The audit at
-``docs/design/deriva-ml-audit-2026-05-phase3-execution.md`` §C.1
-flagged that the bag-commit pipeline (the production upload path)
+The 2026-05 execution audit (§C.1) flagged that the bag-commit pipeline (the production upload path)
 is only tested end-to-end through ``Execution.commit_output_assets``.
 When something breaks, the failure surface is the full pipeline,
 not the individual function — bug locality is poor.

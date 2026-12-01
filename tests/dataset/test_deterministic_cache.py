@@ -5,7 +5,7 @@ haven't changed. The cache key (a.k.a. ``checksum`` in :class:`BagCacheIndex`
 terms) is ``{spec_hash[:16]}_{snapshot}`` — computed from the download spec
 JSON and the catalog snapshot ID. The bag itself lives at
 ``{cache_dir}/bags/{checksum}/Dataset_{rid}/`` (post-Steps-11+12 layout —
-see ``docs/design/bag-client-cutover-2026-05.md``).
+see ADR-0012).
 
 Tests verify:
 

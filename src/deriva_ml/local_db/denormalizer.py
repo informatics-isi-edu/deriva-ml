@@ -10,7 +10,7 @@ Anchor disposition) are defined canonically in
 ``docs/reference/denormalization.md``. The example-led introduction is
 ``docs/user-guide/denormalization.md``; the architecture, state model,
 fetcher/INSERT contract, fragility map, and test matrix live in the
-maintainer-facing ``docs/design/denormalization-contract.md``.
+maintainer-facing ``docs/reference/denormalization-internals.md``.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ class Denormalizer:
     - :meth:`columns` — preview ``(column_name, column_type)`` pairs
       without fetching data (model-only).
     - :meth:`describe` — dry-run: returns a 13-key plan dict
-      (``docs/user-guide/denormalization.md`` §8.3.2);
+      (``docs/reference/denormalization-internals.md`` §8.3.2);
       reports ambiguities rather than raising.
     - :meth:`list_paths` — describe the reachable FK graph from the
       anchor set (useful for discovering what can go into
@@ -578,7 +578,7 @@ class Denormalizer:
         results.
 
         True row-by-row streaming over the cursor is a known gap (audit
-        finding SC-07; see ``docs/user-guide/denormalization.md`` §8.2 for
+        finding SC-07; see ``docs/reference/denormalization-internals.md`` §8.2 for
         the design discussion). Until that gap is closed, treat
         ``as_dict`` as "iteration interface, materialised internals."
 
@@ -837,7 +837,7 @@ class Denormalizer:
 
         Returns:
             A dict with these 13 keys (see
-            ``docs/user-guide/denormalization.md`` §8.3.2):
+            ``docs/reference/denormalization-internals.md`` §8.3.2):
 
             - ``row_per``: resolved leaf table name, or ``None`` if the
               planner couldn't resolve one (e.g., multi-leaf or bad
@@ -870,7 +870,7 @@ class Denormalizer:
               tables. ``orphan_rows`` is always exact (an orphan
               contributes exactly one row regardless of ``row_per``
               cardinality). Originally surfaced as 2026-05-21 finding
-              A02; documented in ``docs/user-guide/denormalization.md`` §7
+              A02; documented in ``docs/reference/denormalization-internals.md`` §7
               row F6.
             - ``anchors``: ``{total, by_type}`` — counts of anchor RIDs
               grouped by table.
@@ -914,9 +914,8 @@ class Denormalizer:
         # exception type + truncated message. This restores the
         # information-preservation invariant (a caller can tell why a
         # key is empty) without weakening the dry-run invariant
-        # (describe still never raises). Closes audit findings SC-01,
-        # RB-01, TC-09 in
-        # ``docs/audits/2026-05-26-denormalize-audit.md``.
+        # (describe still never raises). Closes denormalize-audit
+        # findings SC-01, RB-01, TC-09.
         warnings: list[str] = []
 
         # ── feature-name resolution ─────────────────────────────────────────
@@ -1044,7 +1043,7 @@ class Denormalizer:
 
         # ── estimated row count (anchor-based; honest about unknowns) ───────
         #
-        # Three cases (see ``docs/user-guide/denormalization.md`` §6.5 freshness
+        # Three cases (see ``docs/reference/denormalization-internals.md`` §6.5 freshness
         # caveat and the 2026-05-21 finding A02 history):
         #
         # 1. Anchor table == row_per → in_scope is exact (1 row per anchor).

@@ -2,8 +2,7 @@
 
 The pending-rows and directory-rules surface (with its enums, table
 definitions, and ~12 CRUD methods) was retired in the Phase 3
-cleanup per ``docs/design/deriva-ml-audit-2026-05-phase3-execution.md``
-§1.5. Three reader methods —
+cleanup. Three reader methods —
 :meth:`ExecutionStateStore.count_pending_rows`,
 :meth:`~ExecutionStateStore.count_pending_by_kind`,
 :meth:`~ExecutionStateStore.pending_summary_rows` — survive as no-op

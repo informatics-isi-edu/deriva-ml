@@ -8,9 +8,9 @@ summaries defined in ``lineage.py`` (``ExecutionSummary``,
 ``DatasetSummary``, ``AssetSummary``, ``VersionAttribution``,
 ``RootDescriptor``) rather than duplicating them.
 
-See ``docs/superpowers/specs/2026-08-31-lookup-provenance-design.md``
-§4 ("Result model") for the field-by-field design rationale — this
-module implements those models verbatim.
+See ADR-0019 for the decisions behind these models, and
+``docs/specs/archive/2026-08-31-lookup-provenance-design.md`` §4
+("Result model") for the original field-by-field rationale.
 
 Idiom notes (from that spec, §4):
     - Result models are Pydantic ``BaseModel`` (serialized across a

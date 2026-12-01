@@ -1,7 +1,23 @@
 # ADR-0001: Lineage walks data-flow parents, not orchestration parents
 
 Date: 2026-05-03
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+- `list_nested_executions` no longer exists. The orchestration view is
+  `ExecutionRecord.list_execution_parents` /
+  `ExecutionRecord.list_execution_children`; `add_nested_execution`
+  still records the link.
+- Forward traversal shipped as `ExecutionMixin.find_executions_consuming`
+  (one hop: the executions that took an artifact as input), not as
+  `lookup_descendants`. It follows the same data-flow-only rule.
+- The full walk rules are now in
+  [ADR-0019](0019-lineage-walk-and-provenance-closure.md): consumed-version
+  pinning, member-asset producers, the self-parent guard, dataset origin,
+  walk seeding and sentinel handling. So is the provenance closure that
+  shares the walk engine. The decision below (no `Execution_Execution`
+  traversal) still holds for both.
 
 ## Context
 
@@ -97,4 +113,4 @@ demand materializes; the field is additive.
   data-flow parents of the dataset, surfaced by `lookup_lineage`. This stays
   within the data-flow doctrine (it is the same Output-edge rule applied to a
   dataset's members) and adds no orchestration traversal. See
-  `docs/superpowers/specs/2026-06-26-lineage-member-asset-traversal-design.md`.
+  [`docs/specs/archive/2026-06-26-lineage-member-asset-traversal-design.md`](../specs/archive/2026-06-26-lineage-member-asset-traversal-design.md).

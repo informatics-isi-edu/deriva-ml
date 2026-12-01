@@ -1,4 +1,4 @@
-r# Execution Provenance Contract
+# Execution Provenance Contract
 
 This is the specification for execution provenance in DerivaML: the data
 model that records how every artifact came to exist, and the completeness
@@ -486,8 +486,10 @@ For every **driven** execution the catalog records:
    captured as `Execution_Metadata` assets (e.g. the resolved
    hydra/experiment config).
 3. **Consumed inputs** (role = input):
-   - **Datasets** — exactly those declared in `datasets=`, as version-pinned
-     `Dataset_Execution` rows.
+   - **Datasets** — those declared in `datasets=`, as version-pinned
+     `Dataset_Execution` rows, plus any declared by an explicit run-body
+     call (`add_input_dataset`, `add_files`; see *"Consumed a dataset" is
+     defined by the configuration*).
    - **Assets** — input assets via `<Asset>_Execution` with
      `Asset_Role="Input"` and an `Input_File` Asset_Type tag.
 4. **Produced outputs** (role = output):
@@ -505,12 +507,17 @@ For every **driven** execution the catalog records:
      nothing to specify.
    - **Assets / files** — role is the **`Asset_Role` column** on the
      `<Asset>_Execution` / `File_Execution` association row, set by the
-     **operation**: materializing a declared input (download at execution
-     start, or a `LocalFile`/asset declared in `assets=`) writes
+     **operation**: materializing a declared input asset (the download at
+     execution start of an asset named in `assets=`) writes
      `Asset_Role="Input"`; producing a file (the commit / output-staging
-     path, including `add_files` in the execution body) writes
-     `Asset_Role="Output"`. The framework assigns the role from the call
-     context; the user never passes it.
+     path) writes `Asset_Role="Output"`. The framework assigns the role from
+     the call context; the user never passes it.
+   - **Files registered by reference** — `add_files`, which is also how a
+     `LocalFile` in `assets=` is registered, records consumption at
+     *dataset* granularity: one `Dataset_Execution` input edge for the
+     source dataset it creates, and no per-file `File_Execution` row. The
+     registering execution also authors that dataset, a deliberate
+     self-loop ([ADR-0018](../adr/0018-dataset-provenance-edges.md)).
 
    A single artifact is never silently both. **The contract requirement: an
    asset's role is determined by context (consume ⇒ Input, produce ⇒
@@ -521,7 +528,9 @@ Per [ADR-0001](../adr/0001-lineage-walks-data-flow-not-orchestration.md),
 data-flow lineage is *derived* by walking these edges
 (`Dataset_Version.Execution` and `<Asset>_Execution` Output edges backward
 to producing executions); it does not walk `Execution_Execution`
-orchestration links.
+orchestration links. The full walk rules (consumed-version pinning,
+member-asset producers, dataset origin, sentinel handling) are in
+[ADR-0019](../adr/0019-lineage-walk-and-provenance-closure.md).
 
 ### Every artifact has a producing execution
 
@@ -537,8 +546,8 @@ happen to be execution-authored:
 > violation.
 
 Most data is produced by a real, driven execution and this is automatic.
-But data also enters a catalog **outside any run** — `add_files` called
-standalone, direct API / Chaise inserts, bulk loads. Such an artifact has no
+But data also enters a catalog **outside any run** — direct API / Chaise
+inserts, bulk loads. Such an artifact has no
 real producer, yet Goal 1 still requires "how did this come to exist?" to
 return *something*.
 
@@ -575,7 +584,7 @@ violation.
 
 **Exemption.** Platform/bootstrap rows seeded by catalog initialization
 itself — controlled-vocabulary terms (`Asset_Role`, `Dataset_Type`, …),
-schema-seed rows, the two sentinels — are *not* artifacts in this sense and
+schema-seed rows, the three sentinel rows — are *not* artifacts in this sense and
 carry no producer obligation. They are the catalog's substrate, not data
 produced within it.
 
@@ -613,9 +622,10 @@ produced within it.
 
 ### "Consumed a dataset" is defined by the configuration
 
-**An execution consumed a dataset if and only if that dataset appears in the
-`datasets=` parameter of its `ExecutionConfiguration`.** Consumption is
-defined by the declared configuration — not by what the code happened to
+**An execution consumed a dataset if and only if it declared that dataset as
+an input — normally in the `datasets=` parameter of its
+`ExecutionConfiguration`, otherwise by an explicit run-body call (below).**
+Consumption is defined by declaration — not by what the code happened to
 read off disk, and never by post-hoc RID-set inference.
 
 The model is authorship-canonical: input and output live in *different*
@@ -632,6 +642,18 @@ This yields a hard, airtight runtime invariant:
 > ⟹ exactly one version-pinned `Dataset_Execution` input edge. No dataset in
 > `datasets=` ⟹ no input edge. An author cannot declare a dataset input and
 > have the edge dropped, nor obtain an input edge without declaring it.
+
+Two run-body APIs also write input edges. Both are explicit declarations,
+never inference, so "without declaring it" still holds:
+
+- `Execution.add_input_dataset(dataset_rid, version=None)`. This is how
+  `split_dataset` and subsample record their source. They do not pass a
+  version today, so these edges are unpinned.
+- `add_files`, including `LocalFile` registration, which records its source
+  dataset as an input
+  ([ADR-0018](../adr/0018-dataset-provenance-edges.md)).
+
+The `datasets=` equivalence above applies to configuration-declared inputs.
 
 **Bad input fails fast — no partial state.** A declared input RID is
 **validated up front**, in `Execution.__init__`, *before* the Execution row
@@ -785,23 +807,37 @@ deliberate safety boundary, not just style:
 This mirrors the dataset rule (Goal 2: declare, don't infer): intent is
 declared by *type*, never recovered by inspecting a string's shape.
 
-For a `LocalFile`, deriva-ml does the rest — computes the checksum (reusing
-`FileSpec.create_filespecs`), mints the `File` row, and writes the
-`<File>_Execution` edge with **`Asset_Role="Input"` derived from context**:
-because the file is declared in `assets=`, it is a consumed input, so the
-Input edge is written by the same input-edge mechanism the asset *download*
-path already uses. The caller never names the role. Inside the run, the file
-is read through the **same `asset_paths` surface** as any input asset. The
-*implementation model* (the thin config spec, the on-the-fly registration
-hook, the input-edge write, the download-skip for references) is in
-*Implementation notes*; no user-side checksum work and no role flag is
+For a `LocalFile`, deriva-ml does the rest. At input resolution
+(`Execution._download_input_assets`) it computes the checksum
+(`FileSpec.create_filespecs`) and registers the file through `add_files`.
+That call:
+
+- mints the `File` row;
+- wraps it in a one-file `File` dataset authored by the execution;
+- records that dataset as the execution's input with **one
+  `Dataset_Execution` row**.
+
+The input role follows from context (the file is declared in `assets=`);
+the caller never names it. No per-file `File_Execution` row is written: the
+file is reachable through the dataset's membership
+([ADR-0018](../adr/0018-dataset-provenance-edges.md)). A `LocalFile` is not
+downloaded. Known gap (follow-up): it is not yet added to `asset_paths`, so
+the model reads it from the path it declared. The *implementation model* is
+in *Implementation notes*; no user-side checksum work and no role flag is
 imposed (Goal 5; role-from-context).
 
 **Rule:** an external file consumed by an execution MUST be declared as an
-input — a `File`-table row (mandatory `MD5`) linked via `<File>_Execution`
-with `Asset_Role="Input"`. The role is assigned by context (the file is in
-`assets=`), not specified by the caller. Only an **un-declared loose file** —
-read off disk with no `File` row at all — violates the rule.
+input, in one of two ways:
+
+- as a `LocalFile` (or a direct `add_files` call), which records the
+  `Dataset_Execution` input edge described above;
+- as an already-registered `File` (mandatory `MD5`) named by RID in
+  `assets=`, which is linked like any input asset via `File_Execution` with
+  `Asset_Role="Input"`.
+
+The role is assigned by context, not specified by the caller. Only an
+**un-declared loose file** — read off disk with no `File` row at all —
+violates the rule.
 
 #### What minting a `File` RID records
 
@@ -815,7 +851,7 @@ sides of the trust boundary (Goal 4):
   anchor: it records exactly *what* was consumed. The MD5 is *computed*,
   never caller-supplied — a caller-provided hash would defeat the one
   guarantee the row makes. (**Exemption:** the unknown-provenance `File`
-  sentinel — see *The two unknown-provenance sentinels* — is bootstrap
+  sentinel — see *The unknown-provenance sentinels* — is bootstrap
   substrate, not a registered file. It carries a fixed marker MD5 and
   represents *no bytes*; the computed-from-bytes rule does not apply to it,
   precisely because it asserts "unknown content," not specific content.)
@@ -864,8 +900,9 @@ not rely on a single hard gate. The pieces:
 
 ### Write-time edge guarantees
 
-Declaring an input (`datasets=` / `assets=` / `add_files(...)`) makes the
-checksummed record and the role-tagged edge **automatic and correct** —
+Declaring an input (`datasets=` / `assets=` / `add_input_dataset(...)` /
+`add_files(...)`) makes the checksummed record and the input edge
+**automatic and correct** —
 airtight *given the API is used*. This is the mechanism behind both the
 dataset-input invariant and the external-ingest rule.
 
@@ -898,26 +935,34 @@ reconstruct *which* file a forgetful run should have named. Declaring the
 file as a `LocalFile` in `assets=` (Input by context) is a one-liner, which
 keeps the "forgot" case rare by making declaration trivial.
 
-### The two unknown-provenance sentinels
+### The unknown-provenance sentinels
 
 Both kinds of provenance gap are recorded **as real edges to seeded sentinel
 rows**, keeping provenance in the graph rather than in side-channel flags.
-Two sentinels, seeded at catalog initialization (alongside the
-platform-default `Asset_Role` terms), are duals:
+Catalog initialization (`schema/create_schema.py::initialize_ml_schema`,
+via `_ensure_sentinels`) seeds **three** sentinel rows, each located
+idempotently by a reserved identifier (`core/constants.py`). Two of them
+are the duals for the two gaps:
 
 - **Unknown-provenance `File`** — for an artifact-producing execution that
   commits with **no declared input**. The framework links this `File` as an
-  **`Input`** via `File_Execution` (`Asset_Role="Input"`) — the same edge any
-  external-file input writes, pointed at the reserved row. Because the `File`
-  table mandates `MD5` NOT NULL and a unique `URL`, it is a well-formed row
-  with a reserved URL (e.g. `tag:deriva-ml,unknown-source`) and a fixed
-  marker MD5.
+  **`Input`** via `File_Execution` (`Asset_Role="Input"`), the same edge an
+  input asset declared by RID writes, pointed at the reserved row. Because
+  the `File` table mandates `MD5` NOT NULL and a unique `URL`, it is a
+  well-formed row: a reserved URL (`SENTINEL_FILE_URL`, a `tag:` URI) and a
+  fixed marker MD5.
 - **Unknown-provenance Execution** — for an **artifact with no producing
   execution** (data inserted outside any run). The artifact attributes to
   this sentinel execution through the ordinary output edge
   (`Dataset_Version.Execution = <unknown-exec>`, or an `Asset_Role="Output"`
-  link). A lineage walk from such an artifact terminates here and reports
-  "unknown origin" instead of dead-ending on a null producer.
+  link). Lineage reports "unknown origin" there instead of dead-ending on a
+  null producer. For a dataset root, the sentinel is reported as the origin
+  but never seeds the walk; the walk falls back to the dataset's member
+  producers ([ADR-0019](../adr/0019-lineage-walk-and-provenance-closure.md)).
+
+The third is an **unknown-provenance `Workflow`** (reserved `tag:` URL,
+marker checksum). It exists because `Execution.Workflow` is mandatory: it is
+the sentinel Execution's workflow. It marks no gap of its own.
 
 Each is a **single shared sentinel**, not a per-row instance. The edge
 records *that* the origin is unknown, uniformly and auditably; richer detail
@@ -1173,26 +1218,30 @@ contract version*.
      (`asset/aux_classes.py`) — a `LocalFileConfig` sibling. (A *thin* config
      object — see below — not a heavyweight new abstraction.)
   2. **Looks like an asset.** `LocalFile` belongs in `assets=` alongside
-     `AssetSpec`, sharing its vocabulary (`asset_role` defaulting to `Input`,
-     `cache`), so a reader of the config sees one uniform list of input
-     assets — some identified by RID, some by an explicit `LocalFile(path)`.
+     `AssetSpec`, sharing its `cache` field. Neither has a role field
+     (role is Input by context). A reader of the config sees one uniform list
+     of input assets — some identified by RID, some by an explicit
+     `LocalFile(path)`.
   3. **Application code sees it as an asset.** Inside the execution, the
      model function retrieves the file's on-disk path through the **same
      `asset_paths` surface** it uses for any input asset — never a special
      local-file API. Whether an input arrived from Hatrac or a `LocalFile` is
-     invisible at use-time. (`_download_input_assets` already populates
-     `asset_paths` for every input asset; a File-RID input lands there like
-     any other.)
+     invisible at use-time. (`_download_input_assets` populates
+     `asset_paths` for every RID-declared input asset. **Not yet for a
+     `LocalFile`:** it is registered but not added to `asset_paths`.
+     Follow-up.)
   4. **The framework registers it; an already-registered file works by RID.**
      Two entry points to the same input:
      - **By `LocalFile(path)` (general case):** the framework registers it
-       **during input resolution** — minting the `File` row via the existing
+       **during input resolution**. It builds the spec with
        `FileSpec.create_filespecs(path, …)` (which computes `MD5`/length and
-       the `tag:` URI), then writing the `File_Execution` Input edge with the
-       role assigned **by context** (it is in `assets=`, so it is consumed),
-       using the same input-edge mechanism the asset download path uses. The
-       user does **not** register it by hand, computes nothing, and never
-       names a role.
+       the `tag:` URI) and passes it to `add_files`. `add_files` mints the
+       `File` row, wraps it in a one-file dataset, and records that dataset
+       as the execution's input with one `Dataset_Execution` row, the role
+       following **from context**
+       ([ADR-0018](../adr/0018-dataset-provenance-edges.md)). The user does
+       **not** register it by hand, computes nothing, and never names a
+       role.
      - **By RID (already registered):** an existing `File` row is named by its
        RID (a bare string) and used directly — this is just
        `AssetSpec(rid=<file_rid>)`, since `File` is an asset table whose RID
@@ -1245,36 +1294,48 @@ contract version*.
   - **`validate_assets` shape-routing** (`execution_configuration.py:87`) so
     `path`-keyed entries become `LocalFile` and bare strings / `rid`-keyed
     entries stay `AssetSpec` — the hydra seam and the safety chokepoint;
-  - a **resolution hook** that, for a `LocalFile`, mints the `File` row and
-    writes its `File_Execution` Input edge — the role assigned by context (in
-    `assets=` ⇒ Input), via the same input-edge write the asset download path
-    uses (`_update_asset_execution_table(..., asset_role="Input")`). **No
-    `add_files` change and no role parameter** — `add_files` stays
-    Output-by-context (it registers files the run *produced*); the input case
-    is the `assets=`/`LocalFile` path. The unknown-provenance `File` sentinel
-    reuses this same context-assigned Input edge.
-  - a **download skip** for `File`-table / `tag:`-URI inputs — a `File`
-    reference has no Hatrac bytes to fetch, so `download_asset` no-ops the
-    fetch and records the path/reference (the "not downloaded" exception).
+  - a **resolution hook** (`Execution._download_input_assets`) that
+    registers each `LocalFile` through `add_files`. That records one
+    `Dataset_Execution` input edge for the file's one-file dataset. There
+    is no role parameter and no per-file `File_Execution` row, and
+    `add_files` treats every file it registers as consumed by reference
+    ([ADR-0018](../adr/0018-dataset-provenance-edges.md)). Produced files
+    go through `asset_file_path` + commit instead. The unknown-provenance
+    `File` sentinel is linked separately, with a `File_Execution` Input row
+    (`provenance_enforcement._link_file_sentinel_as_input`).
+  - a **download skip** for references. A `LocalFile` never enters the
+    download path. **Not yet** for a `File` named by RID:
+    `asset_upload.download_asset` has no reference skip and fetches the
+    `URL` from Hatrac. Follow-up.
 
   No user-side checksum work, no role flag, and no special use-time API: the
   file is an asset everywhere it matters, and its role is derived from
   context.
 
-- **Seed the two sentinels at catalog initialization.** The platform-defaults
-  block of `create_ml_schema` (`schema/create_schema.py`, alongside the
-  `Asset_Role` terms) must seed both the unknown-provenance **`File`** row
-  (reserved `tag:` URL + marker MD5) and the unknown-provenance **Execution**
-  row. Both are bootstrap substrate, exempt from the producer obligation, and
-  are the link targets for the two no-provenance gaps. The no-input check and
-  the null-producer backfill depend on them existing.
+- **Seed the sentinels at catalog initialization.**
+  `initialize_ml_schema` (`schema/create_schema.py`) calls
+  `_ensure_sentinels`, which idempotently seeds:
+  - the unknown-provenance **`Workflow`**, which the Execution sentinel
+    requires;
+  - the unknown-provenance **`File`** row (reserved `tag:` URL + marker MD5);
+  - the unknown-provenance **Execution** row.
+
+  All three are bootstrap substrate and exempt from the producer
+  obligation. The File and Execution rows are the link targets for the two
+  no-provenance gaps. The no-input check and the null-producer backfill
+  depend on them existing.
 
 - **Null-producer attribution.** Writing an artifact with no real producer
-  (e.g. standalone `add_files`, direct inserts performed through deriva-ml
-  surfaces) should attribute it to the unknown-provenance Execution rather
-  than leave the producer null. New `Dataset_Version` rows already take an
-  `Execution`; the change is to default it to the sentinel when no real
-  execution is in scope, rather than permitting null.
+  (e.g. direct inserts performed through deriva-ml surfaces) should
+  attribute it to the unknown-provenance Execution rather than leave the
+  producer null. New `Dataset_Version` rows already take an `Execution`;
+  the change is to default it to the sentinel when no real execution is in
+  scope, rather than permitting null. Known deviation: some writers still
+  write NULL `Dataset_Version.Execution` (tracked in
+  [ADR-0003](../adr/0003-dataset-dev-versioning-model.md)):
+  - `Dataset.release(execution=None)`;
+  - `Dataset.mark_dev()` without an execution;
+  - member and dataset-type mutations without one.
 
 - **GPU / accelerator capture (additive).** Add a `get_gpu_info()` peer to
   `get_platform_info()` in `execution/environment.py`, folded into

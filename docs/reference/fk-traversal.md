@@ -107,8 +107,8 @@ hub terminal, sourcing the set from a single shared constant —
 
 - **Dataset bag export** —
   `src/deriva_ml/dataset/bag_builder.py::DatasetBagBuilder.build_policy`.
-  Sets `terminal_tables=set(PROVENANCE_TERMINAL_TABLES)`
-  (`bag_builder.py:812`), `vocab_export=VocabExport.FULL` (consumers
+  Sets `terminal_tables=set(PROVENANCE_TERMINAL_TABLES)`,
+  `vocab_export=VocabExport.FULL` (consumers
   need the complete controlled vocabulary), `exclude_tables` = the
   `Dataset_X` association tables whose element type has no members in
   *this* dataset, and `intentional_cycles` to silence the known
@@ -116,8 +116,8 @@ hub terminal, sourcing the set from a single shared constant —
 - **Catalog clone** —
   `src/deriva_ml/catalog/clone_via_bag.py`. Marks the same set terminal
   via the module-level
-  `_DEFAULT_TERMINAL_TABLES = set(PROVENANCE_TERMINAL_TABLES)`
-  (`clone_via_bag.py:90`), plus `vocab_export=VocabExport.FULL` and
+  `_DEFAULT_TERMINAL_TABLES = set(PROVENANCE_TERMINAL_TABLES)`,
+  plus `vocab_export=VocabExport.FULL` and
   `dangling_fk_strategy=DanglingFKStrategy.DELETE`. When the caller
   passes their own `FKTraversalPolicy`, these clone-required settings
   are merged in only for fields the caller left unset
@@ -200,6 +200,17 @@ behavior (`FKTraversalPolicy` module docstring: "Vocabulary tables are
 always traversed inbound-only … It's hardcoded because every producer
 wants the same behavior").
 `[engine: deriva-py]` `deriva/bag/path_walker.py`.
+
+**Assumption: a vocabulary never references another vocabulary** (or
+any other in-scope table). Because the guard skips a vocabulary's
+*outbound* FKs too, a table reachable only through an FK declared on a
+vocabulary is never reached, and that FK's values would dangle in the
+bag. The rule is exact only while vocabularies declare no such FKs.
+That holds for deriva-ml's own vocabularies: the
+`VocabularyTableDef`s in `src/deriva_ml/schema/create_schema.py`
+declare no foreign keys, and their system FKs point into the excluded
+`public` schema ([T5](#t5)). A domain schema that gives a vocabulary
+an FK breaks the assumption.
 
 <a id="t5"></a>
 **T5 — Schema/table pruning happens before the edge is walked.** When
@@ -368,5 +379,9 @@ hops from the anchor ([T6](#t6)).
   (anchors, excluded-empty associations, the export spec).
 - [Denormalization](denormalization.md) — how the walked FK paths
   become a single denormalized frame.
-- ADR-0006 — bag-oriented data movement (`docs/adr/0006-*`), the
-  decision record behind the shared `FKTraversalPolicy` contract.
+- [ADR-0006](../adr/0006-bag-oriented-data-movement.md) — bag-oriented
+  data movement, the decision record behind the shared
+  `FKTraversalPolicy` contract.
+- [ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md) —
+  how deriva-ml turns this walk into per-table RID sets for the estimate
+  and dataset bags.

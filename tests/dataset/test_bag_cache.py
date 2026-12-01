@@ -35,7 +35,7 @@ def _make_valid_bag(bag_path: Path, files: dict[str, str] | None = None) -> None
 def _record_bag(cache_dir: Path, dataset_rid: str, checksum: str) -> Path:
     """Register a bag in the cache index and return its bag directory path.
 
-    Post-cutover layout (docs/design/bag-client-cutover-2026-05.md):
+    Post-cutover layout (ADR-0012, docs/adr/0012-dataset-bag-reachability-format-and-cache.md):
 
     ``{cache_dir}/bags/{checksum}/Dataset_{rid}/``
 

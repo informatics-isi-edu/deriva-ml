@@ -1,7 +1,17 @@
 # ADR-0008: `Dataset.estimate_bag_size` deliberately bypasses `CatalogBagBuilder`
 
 Date: 2026-05-15
-Status: Accepted
+Status: Superseded by ADR-0012
+
+## Amendment (2026-12-01)
+
+- Superseded by
+  [ADR-0012](0012-dataset-bag-reachability-format-and-cache.md): the bag
+  build now runs the same client-side reachability pass
+  (`DatasetBagBuilder._compute_rid_sets`), so the estimate is that pass
+  without the export.
+- The async transport, the estimate's use of `aggregate_queries`, and
+  the contributor guidance below no longer describe the code.
 
 ## Context
 
@@ -28,8 +38,8 @@ Its implementation
    queries through `AsyncErmrestCatalog` + `asyncio.gather` to fetch
    RID lists, asset-size pairs, and sample rows concurrently.
 
-The Phase 2 dataset audit
-(`docs/design/deriva-ml-audit-2026-05-phase2-dataset.md` §2.6 and
+The Phase 2 dataset audit (a working draft since deleted; see git
+history for `deriva-ml-audit-2026-05-phase2-dataset.md`, §2.6 and
 §3.D) flagged this as architectural drift:
 
 > The async-query loop in `estimate_bag_size` (action 8) is the only
@@ -185,14 +195,15 @@ is likewise resolved by removal: the reachability engine works on
 fetched rows, not parsed datapath URIs.
 
 This change is part of the connected portable-bag CSV-contract design —
-see `docs/superpowers/specs/2026-06-14-portable-bag-csv-contract.md`.
+see [the portable-bag CSV contract](../specs/archive/2026-06-14-portable-bag-csv-contract.md).
 
 ## References
 
 - ADR-0006 — bag-oriented data movement (the producer/consumer
   model this ADR opts out of).
-- `docs/design/deriva-ml-audit-2026-05-phase2-dataset.md` §2.6,
-  §3.D — the audit findings that motivated this ADR.
+- The Phase 2 dataset audit draft (`deriva-ml-audit-2026-05-phase2-dataset.md`
+  §2.6, §3.D; deleted, see git history) — the audit findings that
+  motivated this ADR.
 - `src/deriva_ml/dataset/dataset.py::Dataset.estimate_bag_size` —
   the function whose design is captured here.
 - `src/deriva_ml/dataset/bag_builder.py::DatasetBagBuilder.aggregate_queries` —

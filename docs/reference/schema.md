@@ -19,7 +19,7 @@ The validator does NOT enforce: descriptions (narrative on both sides), ERMrest 
 
 The `referenced_schema` field in foreign keys is often written in the code as a parameter (`sname`) or attribute (`schema.name`). The validator's AST parser resolves these to a `<dynamic>` sentinel and treats them as matching any doc-side value. In this doc we write the literal schema name (`deriva-ml`) for clarity.
 
-See `docs/superpowers/specs/2026-04-21-schema-doc-source-of-truth-design.md` for the full rationale.
+See [the schema-doc design](../specs/archive/2026-04-21-schema-doc-source-of-truth-design.md) for the full rationale.
 
 ## Conventions
 
@@ -95,7 +95,7 @@ foreign_keys:
 
 ## Directory_Dataset
 
-Source folder a directory dataset (auto-created by `add_files`) represents, as a path relative to the ingest root. One row per directory dataset; absent for datasets not built from a directory tree.
+Source folder a directory dataset (auto-created by `add_files`) represents, as a path relative to the ingest root. One row per directory dataset; absent for datasets not built from a directory tree. The ingest root's own row stores a folder name in `Path`, not `.`: the caller's `root_name` if given, else the source directory's basename (`root` if that is empty). Identify the root with `Dataset.is_source_root`, not by matching this string.
 
 ```yaml
 table: Directory_Dataset
@@ -116,7 +116,7 @@ foreign_keys:
 
 ## Execution
 
-Per-execution lifecycle row. Created once per workflow run; status transitions (Created → Running → Stopped → Pending_Upload → Uploaded or Failed) are managed by the Phase-1 state machine in `src/deriva_ml/execution/state_machine.py`. The `Status` column is FK-constrained to the `Execution_Status` vocabulary (7 canonical lifecycle values, seeded at schema creation); invalid status writes are rejected by the catalog.
+Per-execution lifecycle row. Created once per workflow run; status transitions (Created → Running → Stopped → Pending_Upload → Uploaded or Failed) are managed by the state machine in `src/deriva_ml/execution/state_machine.py` (see [ADR-0010](../adr/0010-local-execution-registry-and-state-machine.md)). The `Status` column is FK-constrained to the `Execution_Status` vocabulary (7 canonical lifecycle values, seeded at schema creation); invalid status writes are rejected by the catalog.
 
 ```yaml
 table: Execution

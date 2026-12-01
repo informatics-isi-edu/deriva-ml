@@ -1,7 +1,7 @@
 """Regression guard: estimate_bag_size /schema fetches don't scale with nesting.
 
-Pins the fix from
-docs/superpowers/specs/2026-06-13-estimate-bag-size-perf-design.md.
+Pins the fix recorded in ADR-0013
+(docs/adr/0013-catalog-schema-reuse-and-bounded-urls.md).
 Before the fix, estimate_bag_size on an N-descendant dataset issued
 O(N) /schema fetches (a fresh snapshot catalog per descendant). After,
 it issues a small fixed number independent of N.

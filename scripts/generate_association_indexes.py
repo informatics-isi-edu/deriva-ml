@@ -39,11 +39,9 @@ the deriva-ml ``{Asset}_Execution`` tables with ``Asset_Role``) are
 included since 2026-06: production evidence showed they are the
 hottest join paths (eye-ai dataset-download timeouts).
 
-Origin: design archived at
-``docs/superpowers/specs/archive/2026-04-30-association-index-sql-generator-design.md``.
-This script is the standalone-operator-tool flavor of that design —
-the deriva-ml-library integration proposed there was deferred in
-favor of running this by hand.
+Origin: a 2026-04-30 design proposed a deriva-ml library CLI for this.
+That integration was dropped in favor of this standalone operator
+tool, run by hand; this docstring is now the design record.
 """
 
 from __future__ import annotations

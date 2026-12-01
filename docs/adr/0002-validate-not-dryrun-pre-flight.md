@@ -1,7 +1,26 @@
 # ADR-0002: `validate_*` is the metadata-only pre-flight; `dry_run` is the full-path test
 
 Date: 2026-05-03
-Status: Accepted
+Status: Accepted; amended 2026-12-01
+
+## Amendment (2026-12-01)
+
+- **dry_run writes no catalog row.** The body says `dry_run` "produces an
+  actual `Execution` row"; it does not. `Execution(dry_run=True)` uses
+  `DRY_RUN_RID` for both the workflow and the execution and skips every
+  catalog write, but it still materializes dataset bags and downloads
+  input assets. The case for `validate_*` therefore rests on cost (the
+  bag download), not on catalog side effects. The decision is unchanged.
+- `role_conflict` in `dataset/validation.py::CrossSpecIssueKind` is dead
+  vocabulary. `AssetSpec` has had no `asset_role` field since #335, so
+  nothing emits it. Follow-up: remove it.
+- Known deviation (follow-up):
+  `DatasetMixin.validate_execution_configuration` passes every entry of
+  `config.assets` to `_validate_asset_spec`, which reads `spec.rid`. A
+  `LocalFile` entry has no `rid`, so this validator does not handle
+  local-file inputs.
+- The `validate_dataset_specs` docstring points to `Execution.dry_run`.
+  `dry_run` is a constructor argument, not a method.
 
 ## Context
 

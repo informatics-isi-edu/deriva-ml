@@ -8,7 +8,9 @@
 > engine); rules tagged `[deriva-ml]` are deriva-ml's own configuration
 > of that engine. The "Worked examples" section pastes verified
 > excerpts from `docs/reference/.examples/` — every numeric/structural
-> claim traces to a capture there.
+> claim traces to a capture there. The spec-shape rules (B4, *Same
+> engine*) were re-checked against the code on 2026-12-01, after #306
+> and #308.
 
 Bag export is how deriva-ml turns a **dataset** into a downloadable
 [BDBag](https://github.com/fair-research/bdbag): it computes the
@@ -29,12 +31,12 @@ The behavior splits across two layers, the same split as in
 - **deriva-py decides *fetch mechanics*.** `CatalogBagBuilder`
   (`.venv/.../deriva/bag/catalog_builder.py`) runs the FK walk under
   that policy and translates the reachable-table set into an export
-  spec, then fetches the rows. On the **client-side build path** — what
-  `download_dataset_bag` uses by default — deriva-ml hands it a
-  precomputed per-table RID set (`rid_sets=`) and it emits **one
-  rid-set CSV processor per reached non-vocab table** plus one `fetch`
-  processor per asset table (**Format B**, [B4](#b4)). The ERMrest
-  export engine executes that spec.
+  spec, then fetches the rows. For a dataset bag — on **both** download
+  arms, the client-side build and the MINID/S3 export — deriva-ml hands
+  it a precomputed per-table RID set (`rid_sets=`) and it emits **one
+  rid-set CSV processor per reached non-vocab table** plus RID-scoped
+  `fetch` processors for asset tables (**Format B**, [B4](#b4)). The
+  deriva-py export engine executes that spec.
 
 For the FK walk itself — the bidirectional traversal, terminal tables,
 vocabulary leaves, depth bounds — see [FK Traversal](fk-traversal.md);
@@ -49,9 +51,9 @@ documents the dataset-export *scope decisions* layered on top.
 | Why does my flat dataset's bag omit `Dataset_Image`? | [B2](#b2) (empty-association pruning) |
 | My dataset has no images — why is `Dataset_Image` in the bag anyway? | [B2](#b2) (a nested child has images) |
 | Why doesn't the bag carry the producing executions' assets? | [B3](#b3) (provenance terminal) → [T3](fk-traversal.md#t3) |
-| What does the export spec actually look like? | [B4](#b4) (client-side build: one rid-set CSV per table + fetch — Format B) |
+| What does the export spec actually look like? | [B4](#b4) (one rid-set CSV per table + RID-scoped fetch — Format B) |
 | What lands in the bag, and what doesn't? | [B5](#b5) |
-| Does `estimate_bag_size` use this same walk? | [Same engine](#same-engine-different-consumer) (ADR-0008) |
+| Does `estimate_bag_size` use this same walk? | [Same engine](#same-engine-different-consumer) ([ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md)) |
 
 ## Mental model
 
@@ -60,37 +62,41 @@ this dataset, as files."* Producing the bag is a pipeline with a clean
 **scope / mechanics** division.
 
 ```
-DatasetLike  ──► DatasetBagBuilder ──► CatalogBagBuilder ──► ERMrest export engine ──► BDBag
-  (deriva-ml)      anchors_for          _build_export_spec      (server-side)            .zip
-                   build_policy         (FK walk + spec)
+DatasetLike  ──► DatasetBagBuilder ──► CatalogBagBuilder ──► export engine ──────────► BDBag
+  (deriva-ml)      anchors_for          _build_export_spec      (local, or the server's   .zip
+                   build_policy         (FK walk + spec)         export service for MINID)
+                   _compute_rid_sets
                    ───── scope ─────    ──── mechanics ────     ───── execution ─────
 ```
 
 1. **Scope (deriva-ml).** `DatasetBagBuilder` turns the dataset into
    an **anchor set** ([B1](#b1)) and a **policy** that prunes
    member-less `Dataset_X` associations ([B2](#b2)) and marks the
-   provenance hub terminal ([B3](#b3)). Nothing is fetched yet — this
-   is pure scope computation.
+   provenance hub terminal ([B3](#b3)). It then computes the exact
+   per-table reachable RID sets with its client-side reachability
+   engine (`_compute_rid_sets`; see
+   [Same engine](#same-engine-different-consumer)).
 2. **Mechanics (deriva-py).** `CatalogBagBuilder` runs the
    [FK walk](fk-traversal.md) under that policy to discover the
    reachable `(schema, table)` set, then emits an **export spec**: a
-   list of `query_processors`. On the client-side build path it is
-   handed a per-table RID set (`rid_sets=`, computed by deriva-ml's
-   reachability engine) and emits **one rid-set CSV processor per
-   reached non-vocab table** — one clean `data/{schema}/{table}.csv`
-   each — plus a `fetch` processor per asset table (**Format B**,
+   list of `query_processors`. Given the per-table RID sets
+   (`rid_sets=`), it emits **one rid-set CSV processor per reached
+   non-vocab table** — one clean `data/{schema}/{table}.csv` each —
+   plus RID-scoped `fetch` processors per asset table (**Format B**,
    [B4](#b4)).
-3. **Execution (server-side).** The ERMrest export engine runs the
-   spec, writing one CSV per processor under `data/{schema}/` and
-   downloading asset bytes under `asset/{rid}/`. The result is
-   archived as a `.zip` BDBag.
+3. **Execution.** deriva-py's download engine runs the spec — locally
+   on the client-side arm (`DatasetBagBuilder.build_bag`), or in the
+   server's export service on the MINID arm — writing one CSV per
+   processor under `data/{schema}/` and downloading asset bytes under
+   `asset/{rid}/`. The result is archived as a `.zip` BDBag.
 
 The two builders are the load-bearing distinction. **deriva-ml never
-fetches rows** — it only decides scope. **deriva-py never decides what's
-in scope for a dataset** — it consumes the anchors and policy deriva-ml
-hands it and turns them into fetch mechanics. This is the same
-two-layer contract that ADR-0006 established for all bag-oriented data
-movement.
+writes the bag** — it decides scope, down to the exact RID set per
+table. **deriva-py never decides what's in scope for a dataset** — it
+consumes the anchors, policy and RID sets deriva-ml hands it and turns
+them into fetch mechanics. This refines the two-layer contract of
+[ADR-0006](../adr/0006-bag-oriented-data-movement.md); see
+[ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md).
 
 ## Formal rules
 
@@ -98,9 +104,10 @@ movement.
 **B1 — The anchor set is the root RID plus every recursive descendant
 dataset RID.** `DatasetBagBuilder.anchors_for` builds one
 `RIDAnchor(table="Dataset")` for the dataset's own RID, then appends one
-more `RIDAnchor` for **every** descendant dataset RID, discovered by
-walking `list_dataset_children` recursively
-(`bag_builder.py::anchors_for` + `_iter_descendant_rids`). A flat
+more `RIDAnchor` for **every** descendant dataset RID. The descendants
+come from `Dataset.list_dataset_children_rids(recurse=True)` — one
+`Dataset_Dataset` fetch, traversed in memory — memoized per builder by
+`_iter_descendant_rids`. A flat
 dataset (no children) anchors at exactly one RID; a nested dataset
 anchors at its whole subtree. Each anchor RID becomes a BFS root for the
 [FK walk](fk-traversal.md#t1) ([T1](fk-traversal.md#t1)), so the walk
@@ -122,7 +129,7 @@ RID=5CM own={'Dataset': 2} children=['5CT', '5DY'] descendant_members={'Dataset'
 ```
 
 `5CM`'s direct children are `5CT` and `5DY`, but the anchor list is
-seven RIDs deep because `_iter_descendant_rids` recurses: `5CT`'s own
+seven RIDs deep because the descendant enumeration recurses: `5CT`'s own
 children (`5D0`, `5DA`) and `5DY`'s descendants (`5EE`, `5E4`) all
 become anchors too. The walk therefore starts from every dataset in the
 subtree simultaneously.
@@ -130,9 +137,12 @@ subtree simultaneously.
 <a id="b2"></a>
 **B2 — A `Dataset_X` association is included iff the dataset *or any
 descendant* has a member of element-type X (or X is a vocabulary).**
-`DatasetBagBuilder._exclude_empty_associations` scans the member counts
-of the root **and every recursive descendant** (the same RID set
-[B1](#b1) anchors at). For each `Dataset_X` association table, it keeps
+`DatasetBagBuilder._exclude_empty_associations` checks membership across
+the root **and every recursive descendant** (the same RID set
+[B1](#b1) anchors at), with one presence query per `Dataset_X`
+association. Membership is keyed on the element *type*, so a parallel
+association for a populated type is kept even if it has no rows of its
+own. For each `Dataset_X` association table, it keeps
 the table only when at least one of those datasets has a member whose
 element type is X, *or* when the association links to a vocabulary
 table (those carry dataset metadata and always come along). Associations
@@ -175,8 +185,7 @@ image in its subtree.
 <a id="b3"></a>
 **B3 — The provenance hub is terminal: `{Execution, Workflow}` are
 entered but their inbound FKs are not followed.** `build_policy` sets
-`terminal_tables=set(PROVENANCE_TERMINAL_TABLES)`
-(`bag_builder.py:812`), sourcing the set from the shared
+`terminal_tables=set(PROVENANCE_TERMINAL_TABLES)`, sourcing the set from the shared
 `src/deriva_ml/core/constants.py::PROVENANCE_TERMINAL_TABLES` =
 `frozenset({("deriva-ml", "Execution"), ("deriva-ml", "Workflow")})`.
 The walker still *reaches* `Execution` and `Workflow` (their rows are
@@ -209,15 +218,17 @@ exact 12-table severed set — is documented in
 was captured on dataset `5D0` of this same demo catalog.
 
 <a id="b4"></a>
-**B4 — The client-side build path emits one rid-set CSV processor per
-reached non-vocab table (Format B); vocabularies and asset `fetch`
-processors are unchanged.** deriva-ml's default bag-build arm — the
-client-side `build_bag` path that `download_dataset_bag` takes when
-`use_minid=False` (its default) — does **not** ask the server to
-re-discover reachability via deep FK joins. Instead `DatasetBagBuilder`
-computes the per-table reachable RID sets *up front* with its own
+**B4 — A dataset bag's spec emits one rid-set CSV processor per reached
+non-vocab table and RID-scoped asset `fetch` processors (Format B); FULL
+vocabularies keep one unfiltered query.** Neither download arm asks the
+server to re-discover reachability via deep FK joins. Both the
+client-side arm (`DatasetBagBuilder.build_bag`, what
+`download_dataset_bag` takes with `use_minid=False`, its default) and,
+since #306, the MINID arm (`DatasetBagBuilder.generate_dataset_download_spec`,
+`use_minid=True`) compute the per-table reachable RID sets *up front*
+with deriva-ml's
 [client-side reachability engine](#same-engine-different-consumer)
-(`_compute_rid_sets` → `compute_reachability`), then hands them to
+(`_compute_rid_sets` → `compute_reachability`) and hand them to
 `CatalogBagBuilder(rid_sets=...)`. After the walk discovers the reachable
 `(schema, table)` set, the export spec under `catalog` becomes:
 
@@ -243,33 +254,43 @@ computes the per-table reachable RID sets *up front* with its own
   This is by design, not a bug — the live test
   `test_format_b_bag_one_csv_per_table_matches_estimate` asserts the
   non-vocab count-match and exempts vocab tables for exactly this reason.
-- For each reached table that **`is_asset()`**, one additional
-  **`fetch`** processor (unchanged) that reads `URL` / `Length` /
-  `Filename` / `MD5` / `RID` from each asset row and downloads the bytes
-  to `asset/{asset_rid}/{table}`. The rid-set `csv` query returns those
-  columns just as the per-path join query did, so the `fetch` processor
-  is identical to before.
+- For each reached table that **`is_asset()`**, **`fetch`** processors
+  that read `URL` / `Length` / `Filename` / `MD5` / `RID` from the
+  table's **reachable** asset rows only — one processor per chunk of
+  `RID_SET_CHUNK_SIZE` (500) RIDs, each querying
+  `/attribute/{schema}:{table}/RID=any(...)/...` — and download the
+  bytes to `asset/{asset_rid}/{table}`. All chunks append to the same
+  remote-file manifest (`fetch.txt`), so the union is the table's full
+  reachable asset set and nothing outside it is downloaded.
 
 `[deriva-ml]` computes the RID sets
-(`src/deriva_ml/dataset/bag_builder.py::_compute_rid_sets`,
-`::build_bag`); `[engine: deriva-py]` emits the rid-set processors and
-fetches them (`deriva/bag/catalog_builder.py`, the `rid_sets=`
+(`src/deriva_ml/dataset/bag_builder.py::DatasetBagBuilder._compute_rid_sets`,
+called by `::build_bag` and `::generate_dataset_download_spec`);
+`[engine: deriva-py]` emits the rid-set and RID-scoped fetch processors
+and fetches them (`deriva/bag/catalog_builder.py`, the `rid_sets=`
 constructor path).
 
-The spec is *declarative* — it describes the queries; the ERMrest export
-engine executes them. Each rid-set query scopes its table directly by RID
+The spec is *declarative* — it describes the queries; the export engine
+executes them. Each rid-set query scopes its table directly by RID
 (`/entity/{schema}:{table}/RID=any(...)`), with the RID list chunked into
-URL-safe batches and appended to one CSV (no 414 URL-length blow-up).
+URL-safe batches of 500 and appended to one CSV (no 414 URL-length
+blow-up).
 
-> **The server-side MINID/S3 export arm is *not* Format B.** When
-> `download_dataset_bag` is called with `use_minid=True`, deriva-ml takes
-> a different arm: it asks the server-side ERMrest export engine to
-> produce the bag from a Chaise export spec, where each reached table is
-> reached by **one CSV query per FK path** (the older per-path emission)
-> and the bag's loader unions rows by RID. Only the **client-side build
-> arm** (`use_minid=False`) emits Format B. The two arms agree on
-> *scope* — same anchors ([B1](#b1)), same policy ([B2](#b2),
-> [B3](#b3)) — and differ only in the spec's CSV-processor shape.
+> **Both download arms emit Format B (since #306).** The MINID/S3 arm
+> (`use_minid=True`) sends the same rid-set spec to the server's export
+> service via `DerivaExport`, so both arms agree on scope *and* on CSV
+> shape. The rid-set processors require export-service support; per
+> `generate_dataset_download_spec`'s docstring, live MINID downloads can
+> fail until the production service has it (open item in
+> [ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md)).
+> The format change also changed the spec hash, so a MINID recorded for
+> an older spec is regenerated.
+>
+> **Bags built without RID sets are still per-path (Format A).**
+> `clone_via_bag` passes no `rid_sets`, so its spec has one CSV query
+> per FK path. A table may then appear in several path-encoded CSVs that
+> a consumer must union and dedup by RID. Its asset `fetch` processors
+> are not RID-scoped.
 
 <a id="b5"></a>
 **B5 — What lands in the bag.** Combining [B1](#b1)–[B4](#b4), a dataset
@@ -320,26 +341,30 @@ load-bearing invariant rather than an aspiration
   scan) and reconstructs FK reachability **in memory**: a client-side
   BFS over the symbolic FK paths that yields exact per-table RID-union
   counts. No deep server joins, no bag, no export engine
-  (`src/deriva_ml/dataset/_reachability.py::compute_reachability`). The
-  decision to bypass the export engine is ADR-0008
-  (`docs/adr/0008-estimate-bag-size-bypasses-bag-pipeline.md`); only the
-  bypass *mechanism* changed — from live per-path aggregate queries to
-  the client-side reachability engine. The **client-side bag build**
-  ([B4](#b4)) now reuses that very engine: `_compute_rid_sets` runs the
-  same `compute_reachability` assembly the estimate does, then feeds the
-  resulting per-table RID sets to `CatalogBagBuilder(rid_sets=...)`. So
-  the estimate and the Format-B bag are computed from one shared
-  reachability pass — the count the estimate reports is the count the
-  bag's per-table CSV carries (vocab tables excepted; see [B4](#b4)).
+  (`src/deriva_ml/dataset/_reachability.py::compute_reachability`). Both
+  dataset-bag spec paths ([B4](#b4)) reuse that very engine:
+  `_compute_rid_sets` runs the same `compute_reachability` assembly the
+  estimate does, then feeds the resulting per-table RID sets to
+  `CatalogBagBuilder(rid_sets=...)`. So the estimate is the bag's
+  reachability pass without the export — the count the estimate reports
+  is the count the bag's per-table CSV carries (vocab tables excepted;
+  see [B4](#b4)). The decision is
+  [ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md),
+  which supersedes
+  [ADR-0008](../adr/0008-estimate-bag-size-bypasses-bag-pipeline.md).
 
 - **`clone_via_bag`** uses the *same policy shape* — including the same
   `terminal_tables={Execution, Workflow}` and `vocab_export=FULL` — but
-  with **different anchors** (a single `RIDAnchor` on the clone's
-  `root_rid`, not a dataset's descendant subtree) and a different
-  load-phase choice: `dangling_fk_strategy=DanglingFKStrategy.DELETE`
-  (drop orphan rows) rather than the dataset export's defaults. The
-  bag-as-unifying-artifact decision is ADR-0006
-  (`docs/adr/0006-bag-oriented-data-movement.md`).
+  with **different anchors** and a different load-phase choice. Its
+  anchors are `RIDAnchor(table="Dataset")` on the clone's `root_rid` (or
+  the caller's anchors); every `Dataset` `RIDAnchor` is expanded to all
+  transitively nested dataset RIDs over `Dataset_Dataset`
+  (`src/deriva_ml/catalog/clone_via_bag.py::_expand_nested_dataset_anchors`),
+  so a clone carries the whole nested subtree as one anchor. It loads
+  with `dangling_fk_strategy=DanglingFKStrategy.DELETE` (drop orphan
+  rows) and passes no RID sets, so its bag is Format A ([B4](#b4)). The
+  bag-as-unifying-artifact decision is
+  [ADR-0006](../adr/0006-bag-oriented-data-movement.md).
 
 - **Dataset drift (`is_dirty`)** shares the walk too. `Dataset.is_dirty`
   walks "the same foreign-key paths used to build the dataset's bag"
@@ -359,10 +384,13 @@ load-bearing invariant rather than an aspiration
   load-phase fields [T7](fk-traversal.md#t7)).
 - [Denormalization](denormalization.md) — how the bag's per-table CSVs
   become a single denormalized frame.
-- ADR-0006 — bag-oriented data movement; the unifying-artifact decision
-  behind the two-builder split (`docs/adr/0006-*`).
-- ADR-0008 — `estimate_bag_size` deliberately bypasses the bag pipeline
-  (`docs/adr/0008-*`).
-- ADR-0002 — `validate_*` (metadata-only pre-flight) vs `dry_run`
-  (full-path), for where bag-walk cost shows up in the execution
-  lifecycle (`docs/adr/0002-*`).
+- [ADR-0006](../adr/0006-bag-oriented-data-movement.md) — bag-oriented
+  data movement; the unifying-artifact decision behind the two-builder
+  split.
+- [ADR-0012](../adr/0012-dataset-bag-reachability-format-and-cache.md) —
+  client-side reachability, Format-B CSVs and the bag cache (supersedes
+  [ADR-0008](../adr/0008-estimate-bag-size-bypasses-bag-pipeline.md),
+  the original estimate bypass).
+- [ADR-0002](../adr/0002-validate-not-dryrun-pre-flight.md) —
+  `validate_*` (metadata-only pre-flight) vs `dry_run` (full-path), for
+  where bag-walk cost shows up in the execution lifecycle.
