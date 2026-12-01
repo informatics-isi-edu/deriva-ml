@@ -10,26 +10,33 @@ DerivaML is a Python library for reproducible machine-learning workflows on a De
 
 **Dirty workflow check & test catalog**: DerivaML refuses to run
 workflows with uncommitted changes; tests set
-`DERIVA_ML_ALLOW_DIRTY=true` to bypass. Tests also need a live
-Deriva catalog at `DERIVA_HOST` (defaults to `localhost`). See
-the workspace-level [`CLAUDE.md`](../CLAUDE.md) "Dirty-tree
-override for testing" for the rule rationale; full suite is
-30–90 minutes.
+`DERIVA_ML_ALLOW_DIRTY=true` to bypass. Integration tests also
+need a local Deriva catalog at `DERIVA_HOST` (defaults to
+`localhost`). See the workspace-level [`CLAUDE.md`](../CLAUDE.md)
+"Dirty-tree override for testing" for the rule rationale.
 
-**Running long test suites**: The full suite takes 30–90 minutes, longer than one foreground command allows. Run it in the subsets below, and run the integration subsets in the background rather than as one bare `uv run pytest tests/`:
+**Two tiers.** Every test whose fixtures reach a live catalog is marked
+`integration` automatically (`tests/conftest.py`), so `-m "not integration"`
+is exactly the tests that need no Deriva server: the unit tier CI runs on every
+PR (`.github/workflows/tests.yml`). Tests may only talk to a **local** server:
+the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
+a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
+so a `DERIVA_HOST` exported for eye-ai can never be hit.
+
+**Running long test suites**: The integration tier takes about 80 minutes against a local deriva-docker stack (`tests/dataset/` alone is about 55), longer than one foreground command allows. Run it in the subsets below, in the background:
 1. **Run test subsets incrementally** rather than the full suite at once:
    ```bash
-   # Unit tests (fast, no catalog needed, ~3 seconds)
-   DERIVA_ML_ALLOW_DIRTY=true uv run pytest tests/local_db/ tests/asset/ tests/model/ -q
-   
-   # Dataset integration tests (needs DERIVA_HOST, ~10-30 minutes)
-   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/dataset/ -q
-   
-   # Execution tests (needs DERIVA_HOST, ~10-20 minutes)  
-   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/execution/ -q
-   
-   # Remaining integration tests
-   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/catalog/ tests/feature/ tests/schema/ tests/core/ -q
+   # Unit tier + doctests (no catalog needed, ~1 minute)
+   uv run pytest -m "not integration" -q
+
+   # Dataset integration tests (needs a local server, ~55 minutes)
+   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/dataset/ -m integration -q
+
+   # Execution tests (needs a local server, ~8 minutes)
+   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/execution/ -m integration -q
+
+   # Remaining integration tests (~20 minutes)
+   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/dataset --ignore=tests/execution -q
    ```
 2. **Per-test timeout**: `pytest-timeout` is not a dev dependency. To stop a hanging test, add it with `uv add --dev pytest-timeout`, then pass `--timeout=300`.
 
@@ -146,7 +153,7 @@ literal.
 
 ### Testing
 
-Tests require a running Deriva catalog. Set `DERIVA_HOST` environment variable to specify the test server (defaults to `localhost`).
+Integration tests require a running local Deriva server. Set `DERIVA_HOST` to choose it (defaults to `localhost`; only local names are accepted, see "Two tiers" above).
 
 **Core test infrastructure** (`tests/catalog_manager.py`):
 - `CatalogManager`: Session-scoped owner of the test catalog. Tracks state via `CatalogState` (EMPTY → POPULATED → WITH_FEATURES → WITH_DATASETS, monotonic) and provides `ensure_populated()`, `ensure_features()`, `ensure_datasets()`, `reset()`, and `get_ml_instance()`.

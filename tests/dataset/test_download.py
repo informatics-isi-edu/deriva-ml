@@ -12,7 +12,7 @@ from deriva_ml.dataset.aux_classes import DatasetSpec, VersionPart
 from deriva_ml.dataset.dataset import Dataset, DatasetBag
 from deriva_ml.demo_catalog import DatasetDescription
 from deriva_ml.model.deriva_ml_bag_view import DerivaMLBagView
-from tests.test_utils import MLDatasetCatalog
+from tests.conftest import SessionMLDatasetCatalog
 
 
 class TestDatasetDownload:
@@ -25,7 +25,7 @@ class TestDatasetDownload:
         return {dataset_description.dataset} | nested_datasets
 
     def compare_datasets(
-        self, ml_instance: DerivaML, dataset: MLDatasetCatalog, dataset_spec: DatasetSpec, recurse=False
+        self, ml_instance: DerivaML, dataset: SessionMLDatasetCatalog, dataset_spec: DatasetSpec, recurse=False
     ):
         reference_datasets = self.list_datasets(dataset.dataset_description)
         versioned_dataset = ml_instance.lookup_dataset(dataset=dataset_spec.rid)

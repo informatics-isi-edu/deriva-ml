@@ -52,6 +52,11 @@ def _make_bag(tmp_path: Path, assets: list[dict]) -> MagicMock:
     on the restructure module so they return values keyed off ``assets``.
     """
     bag = MagicMock(spec=DatasetBag)
+    # A real (empty) bag root, so the canonical-layout fallback in
+    # ``_resolve_source_path`` finds nothing instead of a MagicMock path
+    # whose ``exists()`` is truthy.
+    bag.path = tmp_path / "bag"
+    bag.path.mkdir(exist_ok=True)
     # The module-level helper stubs need to know about *this* test's assets.
     # The autouse fixture installed no-op defaults; override them for this test.
     import deriva_ml.dataset.restructure as r

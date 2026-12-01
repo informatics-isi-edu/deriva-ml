@@ -33,7 +33,7 @@ def test_client_arm_stages_under_cache_dir_not_working_dir(tmp_path):
     ds = _fake_dataset(tmp_path)
     captured = {}
 
-    def fake_build_bag(self, dataset, output_dir, timeout=None):
+    def fake_build_bag(self, dataset, output_dir, timeout=None, reachability_concurrency=8):
         captured["output_dir"] = Path(output_dir)
         zip_path = Path(output_dir) / "Dataset_2-ABCD.zip"
         zip_path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,7 @@ def test_client_arm_cleans_staging_on_extract_failure(tmp_path):
     ds = _fake_dataset(tmp_path)
     seen_staging = []
 
-    def fake_build_bag(self, dataset, output_dir, timeout=None):
+    def fake_build_bag(self, dataset, output_dir, timeout=None, reachability_concurrency=8):
         seen_staging.append(Path(output_dir))
         zip_path = Path(output_dir) / "Dataset_2-ABCD.zip"
         zip_path.parent.mkdir(parents=True, exist_ok=True)

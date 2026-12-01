@@ -30,8 +30,8 @@ import pytest
 from deriva_ml import DerivaML
 
 from .catalog_manager import CatalogManager, CatalogState
+from .host_guard import HostNotAllowedError, check_test_host
 from .test_utils import (
-    MLCatalog,
     create_jupyter_kernel,
     destroy_jupyter_kernel,
 )
@@ -41,6 +41,51 @@ if TYPE_CHECKING:
 
     from deriva_ml.dataset.dataset import Dataset
     from deriva_ml.demo_catalog import DatasetDescription
+
+
+# =============================================================================
+# Run-level guards
+# =============================================================================
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Refuse to start unless ``DERIVA_HOST`` names a local Deriva server.
+
+    The suite creates and deletes catalogs, so it must never reach a shared
+    server such as eye-ai. Every module that reads ``DERIVA_HOST`` (directly
+    or through ``catalog_host``) is covered by this one check.
+
+    Args:
+        config: The pytest configuration object.
+
+    Raises:
+        pytest.UsageError: If ``DERIVA_HOST`` is set to a non-local host.
+    """
+    try:
+        check_test_host(os.environ.get("DERIVA_HOST", "localhost"))
+    except HostNotAllowedError as e:
+        raise pytest.UsageError(str(e)) from None
+
+
+LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "_schema_catalog"})
+"""Fixtures that reach a live Deriva server; every live-catalog fixture depends on one."""
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Mark every test that needs a live catalog as ``integration``.
+
+    A test is live when its fixture closure reaches a server fixture, so
+    ``-m "not integration"`` selects exactly the tests that run with no Deriva
+    server (the unit tier CI runs). Tests that build their own catalog without
+    these fixtures carry an explicit ``@pytest.mark.integration``.
+
+    Args:
+        config: The pytest configuration object.
+        items: The collected test items, marked in place.
+    """
+    for item in items:
+        if LIVE_CATALOG_FIXTURES.intersection(getattr(item, "fixturenames", ())):
+            item.add_marker(pytest.mark.integration)
 
 
 # =============================================================================
@@ -78,14 +123,15 @@ def catalog_manager(catalog_host: str) -> CatalogManager:
 
 
 @pytest.fixture(scope="function")
-def deriva_catalog(catalog_manager: CatalogManager) -> MLCatalog:
+def deriva_catalog(catalog_manager: CatalogManager):
     """Create a demo ML instance for testing with schema, but no data.
 
-    This fixture provides backward compatibility with the original MLCatalog
-    interface while using the session-scoped catalog under the hood.
+    Legacy wrapper (``hostname``, ``catalog_id``, ``catalog``) over the
+    session-scoped catalog; replaced by the template fixtures in step 2 of
+    the test-suite restructure.
 
     Yields:
-        MLCatalog wrapper around the session catalog.
+        A wrapper around the session catalog.
     """
     catalog_manager.reset()
 

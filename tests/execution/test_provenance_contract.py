@@ -430,8 +430,12 @@ def test_F2b_no_input_asset_producer_gets_unknown_file_sentinel(test_ml):
 def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
     """F4 — After the adoption backfill, an artifact with no real producer
     attributes to the unknown-provenance Execution sentinel; ``lookup_lineage``
-    from it terminates at the sentinel ('unknown origin'), never a null
-    dead-end.
+    from it reports that explicit 'unknown origin', never a null dead-end.
+
+    Since the dataset-origin design (#367/#368) the sentinel is reported as
+    origin *attribution* on the root descriptor (``producing_execution`` is the
+    sentinel, ``origin_recorded`` is False) and never seeds the walk, so
+    ``LineageResult.lineage`` is None by design.
 
     The producerless case can only arise from a write that bypasses the
     execution-context API (a script inserting rows directly — the
@@ -462,13 +466,18 @@ def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
     # Apply: attribute orphans to the sentinel.
     backfill_provenance(ml, apply=True)
 
-    # The required end state: lineage resolves the producer to the sentinel,
-    # not None — no null dead-end.
-    lineage = ml.lookup_lineage(orphan_rid)
-    assert lineage.lineage is not None, "Producerless artifact must not yield a null-producer lineage after backfill."
-    assert lineage.lineage.execution.rid == sentinel_exec_rid, (
-        "A backfilled producerless artifact's lineage must terminate at the unknown-provenance Execution sentinel."
+    # The required end state: the origin is the sentinel ("unknown origin"),
+    # not an unattributed null.
+    result = ml.lookup_lineage(orphan_rid)
+    assert result.root.producing_execution is not None, (
+        "A backfilled producerless artifact must report an origin, not a null dead-end."
     )
+    assert result.root.producing_execution.rid == sentinel_exec_rid, (
+        "A backfilled producerless artifact's origin must be the unknown-provenance Execution sentinel."
+    )
+    assert result.root.origin_recorded is False, "A sentinel origin is not a recorded (real) origin."
+    # The sentinel never seeds the lineage walk.
+    assert result.lineage is None
 
 
 @pytest.mark.integration

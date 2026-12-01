@@ -385,15 +385,19 @@ class TestExperimentInputsOutputs:
         # Basic execution was created without datasets
         assert experiment.input_datasets == []
 
-    def test_input_assets_empty(self, completed_execution):
-        """Test input_assets when execution has no input assets."""
+    def test_input_assets_is_unknown_provenance_sentinel(self, completed_execution):
+        """An execution with no declared inputs records the unknown-provenance File as its input.
+
+        The execution declared no datasets or assets but committed an output,
+        so provenance enforcement links the seeded unknown-provenance ``File``
+        sentinel as an explicit Input ("input unknown", not "no input").
+        """
         ml = completed_execution._ml_object
         execution_rid = completed_execution.execution_rid
 
         experiment = ml.lookup_experiment(execution_rid)
 
-        # Basic execution was created without input assets
-        assert experiment.input_assets == []
+        assert [a.asset_rid for a in experiment.input_assets] == [ml.unknown_provenance_file_rid()]
 
     def test_output_assets(self, completed_execution):
         """Test output_assets returns uploaded assets."""

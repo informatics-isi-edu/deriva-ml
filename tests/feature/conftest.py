@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from deriva_ml.core.constants import SENTINEL_WORKFLOW_URL
 from deriva_ml.dataset.aux_classes import VersionPart
 from deriva_ml.execution import ExecutionConfiguration
 
@@ -180,7 +181,9 @@ def feature_symmetry_fixture(catalog_manager, tmp_path_factory):
     # Note: DerivaML deduplicates workflows by script checksum, so all
     # ensure_populated/ensure_features/ensure_datasets calls may share one
     # workflow row. Use the first workflow with executions as the reference.
-    all_workflows = ml.find_workflows()
+    # The seeded unknown-provenance sentinel Workflow is catalog substrate, not
+    # a test-setup workflow, so it is excluded from the dedup invariant below.
+    all_workflows = [w for w in ml.find_workflows() if w.url != SENTINEL_WORKFLOW_URL]
     assert all_workflows, "At least one workflow must exist after ensure_datasets"
 
     # DerivaML deduplicates workflows by script checksum — all create_workflow calls

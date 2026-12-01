@@ -2115,12 +2115,15 @@ class Execution:
         Raises:
             DerivaMLInvalidTerm: If file_types are invalid or execution_rid is not an execution record.
 
-        Examples:
+        Example:
             Register external files as inputs:
-                >>> files = [FileSpec(url="path/to/file.txt", md5="abc123", length=1000)]  # doctest: +SKIP
-                >>> rids = exe.add_files(files, dataset_types="text")  # doctest: +SKIP
+
+            >>> files = [FileSpec(url="path/to/file.txt", md5="abc123", length=1000)]  # doctest: +SKIP
+            >>> rids = exe.add_files(files, dataset_types="text")  # doctest: +SKIP
+
             Override the root dataset name:
-                >>> rids = exe.add_files(files, root_name="CIFAR-10 source images")  # doctest: +SKIP
+
+            >>> rids = exe.add_files(files, root_name="CIFAR-10 source images")  # doctest: +SKIP
         """
         return self._ml_object.add_files(
             files=files,

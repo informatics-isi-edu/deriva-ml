@@ -549,9 +549,14 @@ For this the contract seeds a **second sentinel: a canonical
 unknown-provenance `File` of the no-input case). An artifact created with no
 real producer attributes to it through the ordinary output edge
 (`Dataset_Version.Execution = <unknown-exec>`, or an `Asset_Role="Output"`
-link to it). The lineage walk then terminates at this sentinel and reports
-**"unknown origin"** — an explicit, queryable answer rather than a null
-dead-end. The two sentinels are duals:
+link to it). Lineage then reports **"unknown origin"**, an explicit,
+queryable answer rather than a null dead-end. For a dataset root,
+`lookup_lineage` reports it as origin attribution:
+`LineageResult.root.producing_execution` is the sentinel and
+`root.origin_recorded` is `False`. The sentinel never seeds the walk, so
+`LineageResult.lineage` is `None` unless member producers contribute one
+(pinned by `test_F4_producerless_artifact_attributes_to_unknown_execution`).
+The two sentinels are duals:
 
 | Gap | Sentinel | Edge |
 |---|---|---|
