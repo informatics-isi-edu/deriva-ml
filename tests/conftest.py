@@ -31,6 +31,20 @@ from deriva_ml import DerivaML
 
 from .catalog_manager import CatalogManager, CatalogState
 from .host_guard import HostNotAllowedError, check_test_host
+
+# Template-backed catalog fixtures (restructure step 2). Imported here so every
+# test module can use them until step 3 moves integration tests under
+# tests/integration/.
+from .integration.fixtures import (  # noqa: F401
+    connect_test_server,
+    demo_catalog,
+    demo_catalog_ro,
+    deriva_test_server,
+    empty_catalog,
+    empty_ml,
+    ground_states,
+)
+from .integration.server import DerivaTestServer, TestServerUnavailableError
 from .test_utils import (
     create_jupyter_kernel,
     destroy_jupyter_kernel,
@@ -67,7 +81,7 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError(str(e)) from None
 
 
-LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "_schema_catalog"})
+LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "_schema_catalog", "deriva_test_server"})
 """Fixtures that reach a live Deriva server; every live-catalog fixture depends on one."""
 
 
@@ -95,8 +109,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest.fixture(scope="session")
 def catalog_host() -> str:
-    """Get the test host from the environment or use default."""
-    return os.environ.get("DERIVA_HOST", "localhost")
+    """Return the test host, after checking once that the client is logged in.
+
+    A missing or expired login ends the run with the login command, instead
+    of failing every live test separately at setup.
+    """
+    host = os.environ.get("DERIVA_HOST", "localhost")
+    try:
+        DerivaTestServer(host).preflight()
+    except TestServerUnavailableError as e:
+        pytest.exit(str(e), returncode=pytest.ExitCode.USAGE_ERROR)
+    return host
 
 
 @pytest.fixture(scope="session")

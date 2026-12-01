@@ -160,6 +160,15 @@ literal.
 
 Integration tests require a running local Deriva server. Set `DERIVA_HOST` to choose it (defaults to `localhost`; only local names are accepted, see "Two tiers" above).
 
+**Catalog fixtures for new tests** (`tests/integration/fixtures.py`, available everywhere via `tests/conftest.py`). Every catalog is private to its test (or module), so there is no `reset()`:
+- `empty_catalog` / `empty_ml`: a fresh copy of the `empty` ground state (deriva-ml + `test-schema`, sentinels, no data). `empty_ml` is the drop-in for `test_ml`.
+- `demo_catalog`: a fresh copy of the `demo` ground state (demo subjects/images, features, nested datasets with versions); `.dataset_description` is the demo hierarchy bound to the copy.
+- `demo_catalog_ro`: one `demo` copy shared by a module that only reads it (its bag cache is shared too). Teardown fails the module if the catalog's snaptime moved; tests that write use `demo_catalog`.
+
+Ground states are built through the public API once per session (about 22 s for both), frozen into session-private Postgres template databases, and each lease is a `CREATE DATABASE ... TEMPLATE` copy (about 0.75 s, history and dataset-version snapshots included). Nothing persists between sessions; leftovers from crashed sessions are purged at the next start. This needs `docker exec` into the deriva-docker Postgres container (`DERIVA_TEST_PG_CONTAINER`, default `deriva-postgres`); without it every lease is built through the API (`DERIVA_TEST_RESET=auto|template|build`). Re-measure with `uv run python -m tests.integration.tools.bench_leases`.
+
+**Legacy infrastructure, being replaced** (restructure plan steps 3–4):
+
 **Core test infrastructure** (`tests/catalog_manager.py`):
 - `CatalogManager`: Session-scoped owner of the test catalog. Tracks state via `CatalogState` (EMPTY → POPULATED → WITH_FEATURES → WITH_DATASETS, monotonic) and provides `ensure_populated()`, `ensure_features()`, `ensure_datasets()`, `reset()`, and `get_ml_instance()`.
 
