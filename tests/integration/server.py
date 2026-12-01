@@ -19,7 +19,7 @@ anything a crashed session left behind (catalogs named
 session start once it is older than :data:`STALE_AFTER`. Only those names are
 ever dropped; no other catalog or database is touched.
 
-See ``docs/superpowers/specs/2026-12-01-test-suite-restructure-design.md`` §5–§6.
+See ``docs/specs/2026-12-01-test-suite-restructure-design.md`` §5–§6.
 """
 
 from __future__ import annotations

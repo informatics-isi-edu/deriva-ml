@@ -162,7 +162,7 @@ Integration tests require a running local Deriva server. Set `DERIVA_HOST` to ch
 
 Ground states are built through the public API once per session (about 22 s for both), frozen into session-private Postgres template databases, and each lease is a `CREATE DATABASE ... TEMPLATE` copy (about 0.75 s, history and dataset-version snapshots included). Nothing persists between sessions; leftovers from crashed sessions are purged at the next start. This needs `docker exec` into the deriva-docker Postgres container (`DERIVA_TEST_PG_CONTAINER`, default `deriva-postgres`); without it every lease is built through the API (`DERIVA_TEST_RESET=auto|template|build`). Re-measure with `uv run python -m tests.integration.tools.bench_leases`.
 
-**Legacy infrastructure, being replaced** (restructure plan steps 3–4):
+**Legacy infrastructure, being replaced** (steps 3–4 of `docs/specs/2026-12-01-test-suite-restructure-design.md`):
 
 **Core test infrastructure** (`tests/catalog_manager.py`):
 - `CatalogManager`: Session-scoped owner of the test catalog. Tracks state via `CatalogState` (EMPTY → POPULATED → WITH_FEATURES → WITH_DATASETS, monotonic) and provides `ensure_populated()`, `ensure_features()`, `ensure_datasets()`, `reset()`, and `get_ml_instance()`.
