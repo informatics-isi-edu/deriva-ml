@@ -11,8 +11,8 @@ from deriva_ml.execution.execution import ExecutionConfiguration
 
 
 class TestDatasetVersion:
-    def test_dataset_version_simple(self, test_ml):
-        ml_instance = test_ml
+    def test_dataset_version_simple(self, empty_ml):
+        ml_instance = empty_ml
         type_rid = ml_instance.add_term("Dataset_Type", "TestSet", description="A test")
         ml_instance.add_term("Workflow_Type", "Manual Workflow", description="A manual workflow")
 
@@ -40,8 +40,8 @@ class TestDatasetVersion:
         assert "1.1.0" == str(v1)
         assert "1.1.0" == str(dataset.current_version)
 
-    def test_dataset_version_history(self, test_ml):
-        ml_instance = test_ml
+    def test_dataset_version_history(self, empty_ml):
+        ml_instance = empty_ml
         type_rid = ml_instance.add_term("Dataset_Type", "TestSet", description="A test")
         ml_instance.add_term("Workflow_Type", "Manual Workflow", description="A manual workflow")
 
@@ -64,8 +64,8 @@ class TestDatasetVersion:
         v1 = dataset._increment_dataset_version(component=VersionPart.minor)
         assert 2 == len(dataset.dataset_history())
 
-    def test_dataset_version(self, dataset_test, tmp_path):
-        dataset_description = dataset_test.dataset_description
+    def test_dataset_version(self, demo_catalog, tmp_path):
+        dataset_description = demo_catalog.dataset_description
         ml_instance = dataset_description.dataset._ml_instance
         nested_datasets = [ml_instance.lookup_dataset(ds) for ds in dataset_description.member_rids.get("Dataset", [])]
         datasets = [
@@ -122,8 +122,8 @@ class TestMarkDev:
         )
         return dataset, execution
 
-    def test_first_mark_dev_creates_dev1(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_first_mark_dev_creates_dev1(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         assert str(dataset.current_version) == "0.4.0"
 
         dataset.mark_dev("Picked up classifier output")
@@ -131,16 +131,16 @@ class TestMarkDev:
         assert str(dataset.current_version) == "0.4.0.post1.dev1"
         assert dataset.current_version.is_devrelease
 
-    def test_subsequent_mark_dev_advances_devN(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_subsequent_mark_dev_advances_devN(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("First drift")
         dataset.mark_dev("Second drift")
         dataset.mark_dev("Third drift")
 
         assert str(dataset.current_version) == "0.4.0.post1.dev3"
 
-    def test_dev_row_snapshot_is_null(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_dev_row_snapshot_is_null(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("Some drift")
 
         history = dataset.dataset_history()
@@ -148,9 +148,9 @@ class TestMarkDev:
         assert len(dev_entries) == 1
         assert dev_entries[0].snapshot is None
 
-    def test_dev_row_count_stays_one(self, test_ml):
+    def test_dev_row_count_stays_one(self, empty_ml):
         """Mutable dev row: advancing .devN updates the same row."""
-        dataset, _execution = self._setup_dataset(test_ml)
+        dataset, _execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("First")
         dataset.mark_dev("Second")
         dataset.mark_dev("Third")
@@ -159,8 +159,8 @@ class TestMarkDev:
         dev_entries = [h for h in history if h.dataset_version.is_devrelease]
         assert len(dev_entries) == 1, "expected exactly one dev row across calls"
 
-    def test_description_is_replaced_not_appended(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_description_is_replaced_not_appended(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("First description")
         dataset.mark_dev("Second description")
 
@@ -169,8 +169,8 @@ class TestMarkDev:
         assert dev.description == "Second description"
         assert "First description" not in (dev.description or "")
 
-    def test_history_includes_dev_row(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_history_includes_dev_row(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         history_before = dataset.dataset_history()
         assert len(history_before) == 1
 
@@ -180,8 +180,8 @@ class TestMarkDev:
         assert len(history_after) == 2
         assert any(h.dataset_version.is_devrelease for h in history_after)
 
-    def test_history_is_sorted_ascending(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_history_is_sorted_ascending(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         # Make a few releases plus a dev row.
         dataset._increment_dataset_version(VersionPart.minor, "first bump")
         dataset._increment_dataset_version(VersionPart.minor, "second bump")
@@ -194,16 +194,16 @@ class TestMarkDev:
         # And the last entry is the dev label.
         assert history[-1].dataset_version.is_devrelease
 
-    def test_mark_dev_with_execution_attaches_execution(self, test_ml):
-        dataset, execution = self._setup_dataset(test_ml)
+    def test_mark_dev_with_execution_attaches_execution(self, empty_ml):
+        dataset, execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("With execution", execution=execution)
 
         history = dataset.dataset_history()
         dev = next(h for h in history if h.dataset_version.is_devrelease)
         assert dev.execution_rid == execution.execution_rid
 
-    def test_mark_dev_without_execution_leaves_null(self, test_ml):
-        dataset, _execution = self._setup_dataset(test_ml)
+    def test_mark_dev_without_execution_leaves_null(self, empty_ml):
+        dataset, _execution = self._setup_dataset(empty_ml)
         dataset.mark_dev("Without execution")
 
         history = dataset.dataset_history()
@@ -256,8 +256,8 @@ class TestMutationsLandOnDev:
         )
         return dataset, test_rids
 
-    def test_add_dataset_members_flips_to_dev(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_add_dataset_members_flips_to_dev(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         # Sanity check the starting state — released at 0.4.0.
         assert str(dataset.current_version) == "0.4.0"
 
@@ -267,16 +267,16 @@ class TestMutationsLandOnDev:
         assert new_version.is_devrelease, f"Expected dev version, got {new_version}"
         assert str(new_version) == "0.4.0.post1.dev1"
 
-    def test_add_dataset_members_advances_devN_on_subsequent_calls(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_add_dataset_members_advances_devN_on_subsequent_calls(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"MutationTestItem": test_rids[:1]})
         dataset.add_dataset_members({"MutationTestItem": test_rids[1:2]})
         dataset.add_dataset_members({"MutationTestItem": test_rids[2:3]})
 
         assert str(dataset.current_version) == "0.4.0.post1.dev3"
 
-    def test_add_dataset_members_with_empty_input_is_noop(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_add_dataset_members_with_empty_input_is_noop(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
         version_before = dataset.current_version
 
         dataset.add_dataset_members({"MutationTestItem": []})
@@ -286,8 +286,8 @@ class TestMutationsLandOnDev:
         assert version_after == version_before
         assert not version_after.is_devrelease
 
-    def test_add_dataset_type_flips_to_dev(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_add_dataset_type_flips_to_dev(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
         assert not dataset.current_version.is_devrelease
 
         dataset.add_dataset_type("AnotherType")
@@ -296,8 +296,8 @@ class TestMutationsLandOnDev:
         assert new_version.is_devrelease
         assert str(new_version) == "0.4.0.post1.dev1"
 
-    def test_add_dataset_type_for_existing_type_is_noop(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_add_dataset_type_for_existing_type_is_noop(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
         version_before = dataset.current_version
 
         # The dataset was created with type "DevDataMutation"; re-adding it is a no-op.
@@ -307,8 +307,8 @@ class TestMutationsLandOnDev:
         assert version_after == version_before
         assert not version_after.is_devrelease
 
-    def test_remove_dataset_type_flips_to_dev(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_remove_dataset_type_flips_to_dev(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
         # First add a second type so we have something to remove without
         # leaving the dataset typeless.
         dataset.add_dataset_types(["AnotherType"])
@@ -320,8 +320,8 @@ class TestMutationsLandOnDev:
         # First add was .dev1; remove was .dev2.
         assert str(new_version) == "0.4.0.post1.dev2"
 
-    def test_remove_dataset_type_for_absent_type_is_noop(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_remove_dataset_type_for_absent_type_is_noop(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
         version_before = dataset.current_version
 
         # "AnotherType" was added to the vocabulary but never associated
@@ -332,7 +332,7 @@ class TestMutationsLandOnDev:
         assert version_after == version_before
         assert not version_after.is_devrelease
 
-    def test_force_bump_via_internal_helper(self, test_ml):
+    def test_force_bump_via_internal_helper(self, empty_ml):
         """``_increment_dataset_version`` (private, force-bump) still produces released rows.
 
         After PR 5, the public release path is :meth:`Dataset.release`,
@@ -340,7 +340,7 @@ class TestMutationsLandOnDev:
         kept as a private internal primitive for callers that need to
         force-bump without a dev period (e.g., catalog clone).
         """
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
 
         new_version = dataset._increment_dataset_version(VersionPart.minor)
 
@@ -384,8 +384,8 @@ class TestRelease:
         dev_row = next(h for h in dataset.dataset_history() if h.dataset_version.is_devrelease)
         return dataset, execution, dev_row.version_rid
 
-    def test_release_minor_bump(self, test_ml):
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+    def test_release_minor_bump(self, empty_ml):
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
         assert str(dataset.current_version) == "0.4.0.post1.dev1"
 
         v = dataset.release(bump=VersionPart.minor, description="release notes")
@@ -394,23 +394,23 @@ class TestRelease:
         assert not v.is_devrelease
         assert str(dataset.current_version) == "0.5.0"
 
-    def test_release_major_bump(self, test_ml):
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+    def test_release_major_bump(self, empty_ml):
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
 
         v = dataset.release(bump=VersionPart.major, description="major change")
 
         assert str(v) == "1.0.0"
 
-    def test_release_patch_bump(self, test_ml):
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+    def test_release_patch_bump(self, empty_ml):
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
 
         v = dataset.release(bump=VersionPart.patch, description="patch change")
 
         assert str(v) == "0.4.1"
 
-    def test_release_promotes_in_place(self, test_ml):
+    def test_release_promotes_in_place(self, empty_ml):
         """Per ADR-0003 / Q12: the dev row's RID is preserved across promotion."""
-        dataset, _execution, dev_rid = self._setup_dataset_with_dev(test_ml)
+        dataset, _execution, dev_rid = self._setup_dataset_with_dev(empty_ml)
 
         dataset.release(bump=VersionPart.minor, description="promoted")
 
@@ -421,9 +421,9 @@ class TestRelease:
         assert len(released_at_05) == 1
         assert released_at_05[0].version_rid == dev_rid
 
-    def test_release_stamps_snapshot(self, test_ml):
+    def test_release_stamps_snapshot(self, empty_ml):
         """Released rows have a non-NULL Snapshot; dev rows had NULL."""
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
 
         dataset.release(bump=VersionPart.minor, description="snap test")
 
@@ -431,9 +431,9 @@ class TestRelease:
         assert released.snapshot is not None
         assert released.snapshot != ""
 
-    def test_release_replaces_description(self, test_ml):
+    def test_release_replaces_description(self, empty_ml):
         """Per Q12: release replaces the dev row's accumulated description."""
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
         # Add another mark_dev to accumulate description.
         dataset.mark_dev("more drift")
 
@@ -443,9 +443,9 @@ class TestRelease:
         assert released.description == "release notes only"
         assert "drift" not in (released.description or "")
 
-    def test_release_overwrites_execution(self, test_ml):
+    def test_release_overwrites_execution(self, empty_ml):
         """release()'s execution arg overwrites whatever the dev row had."""
-        dataset, original_execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+        dataset, original_execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
         # Create a different execution to attach at release time.
         ml_instance = dataset._ml_instance
         workflow = ml_instance.create_workflow(
@@ -468,8 +468,8 @@ class TestRelease:
         # Not the original mark_dev execution.
         assert released.execution_rid != original_execution.execution_rid
 
-    def test_release_without_execution_leaves_null(self, test_ml):
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+    def test_release_without_execution_leaves_null(self, empty_ml):
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
 
         dataset.release(bump=VersionPart.minor, description="no execution")
 
@@ -477,12 +477,12 @@ class TestRelease:
         # DatasetHistory normalises empty/missing execution_rid to None.
         assert released.execution_rid is None
 
-    def test_release_errors_on_no_dev_row(self, test_ml):
+    def test_release_errors_on_no_dev_row(self, empty_ml):
         """release() with no dev period to promote raises a clear error."""
         import pytest
 
         # Use the mark_dev helper *without* mark_dev — fresh released-only dataset.
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.add_term("Dataset_Type", "ReleaseTest", description="A test type")
         ml_instance.add_term("Workflow_Type", "Manual Workflow", description="Manual workflow")
         workflow = ml_instance.create_workflow(
@@ -506,9 +506,9 @@ class TestRelease:
         # Error message points the user at mark_dev as the resolution.
         assert "mark_dev" in str(exc_info.value)
 
-    def test_release_then_mark_dev_creates_new_dev_period(self, test_ml):
+    def test_release_then_mark_dev_creates_new_dev_period(self, empty_ml):
         """After release, the next mark_dev creates a fresh .dev1 anchored at the new release."""
-        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(test_ml)
+        dataset, _execution, _dev_rid = self._setup_dataset_with_dev(empty_ml)
         dataset.release(bump=VersionPart.minor, description="0.5.0 release")
         assert str(dataset.current_version) == "0.5.0"
 
@@ -560,31 +560,31 @@ class TestDriftDetection:
         )
         return dataset, test_rids
 
-    def test_is_dirty_false_immediately_after_creation(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_is_dirty_false_immediately_after_creation(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
 
         assert dataset.is_dirty() is False
 
-    def test_is_dirty_true_after_mutation(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_is_dirty_true_after_mutation(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
 
         assert dataset.is_dirty() is True
 
-    def test_is_dirty_false_after_release(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_is_dirty_false_after_release(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
         dataset.release(bump=VersionPart.minor, description="0.5.0")
 
         assert dataset.is_dirty() is False
 
-    def test_release_diff_empty_when_clean(self, test_ml):
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+    def test_release_diff_empty_when_clean(self, empty_ml):
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
 
         assert dataset.release_diff() == {}
 
-    def test_release_diff_reports_added_members(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_release_diff_reports_added_members(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
 
         dataset.add_dataset_members({"DriftTestItem": test_rids[:3]})
 
@@ -595,8 +595,8 @@ class TestDriftDetection:
         # All values are positive counts.
         assert all(v > 0 for v in diff.values())
 
-    def test_compare_versions_between_two_releases(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_compare_versions_between_two_releases(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
         dataset.release(bump=VersionPart.minor, description="v0.5.0 with 2 members")
         # Now at 0.5.0 released. Add more members and release again.
@@ -608,8 +608,8 @@ class TestDriftDetection:
         # All values are positive.
         assert all(v > 0 for v in diff.values())
 
-    def test_compare_versions_argument_order_is_symmetric(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_compare_versions_argument_order_is_symmetric(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
         dataset.release(bump=VersionPart.minor, description="v0.5.0")
         dataset.add_dataset_members({"DriftTestItem": test_rids[2:5]})
@@ -620,8 +620,8 @@ class TestDriftDetection:
 
         assert ab == ba, "compare_versions should be symmetric in argument order"
 
-    def test_compare_versions_same_version_returns_empty(self, test_ml):
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+    def test_compare_versions_same_version_returns_empty(self, empty_ml):
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
         dataset.release(bump=VersionPart.minor, description="v0.5.0")
 
@@ -629,18 +629,18 @@ class TestDriftDetection:
         diff = dataset.compare_versions("0.5.0", "0.5.0")
         assert diff == {}
 
-    def test_compare_versions_with_unknown_version_raises(self, test_ml):
+    def test_compare_versions_with_unknown_version_raises(self, empty_ml):
         import pytest
 
-        dataset, _test_rids = self._setup_dataset_with_table(test_ml)
+        dataset, _test_rids = self._setup_dataset_with_table(empty_ml)
 
         with pytest.raises(Exception) as exc_info:
             dataset.compare_versions("0.4.0", "9.9.9")
         assert "9.9.9" in str(exc_info.value)
 
-    def test_compare_versions_dev_label_resolves_to_live(self, test_ml):
+    def test_compare_versions_dev_label_resolves_to_live(self, empty_ml):
         """A dev label that matches the current dev row resolves to live state."""
-        dataset, test_rids = self._setup_dataset_with_table(test_ml)
+        dataset, test_rids = self._setup_dataset_with_table(empty_ml)
         dataset.add_dataset_members({"DriftTestItem": test_rids[:2]})
         # Now at 0.4.0.post1.dev1 (dev). Compare to 0.4.0 — should show drift.
         current = str(dataset.current_version)
