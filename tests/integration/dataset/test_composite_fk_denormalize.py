@@ -42,10 +42,6 @@ class TestCompositeFKDenormalize:
         model = ml.catalog.getCatalogModel()
         domain = model.schemas[schema_name]
 
-        # Skip if tables already exist (session-scoped catalog reuse)
-        if "Group" in domain.tables:
-            return
-
         # Create Group table (grandchild in the join chain)
         domain.create_table(
             TableDef(
@@ -169,18 +165,16 @@ class TestCompositeFKDenormalize:
         dataset.add_dataset_members(members={"Child": child_rids})
         return dataset
 
-    def test_table_relationship_composite_fk(self, test_ml: DerivaML):
+    def test_table_relationship_composite_fk(self, empty_ml: DerivaML):
         """_table_relationship must return all columns of a composite FK.
 
-        Currently broken: uses [0] indexing which drops additional FK columns.
+        Used to break by indexing ``[0]``, which dropped the additional FK columns.
         """
-        self._create_composite_fk_schema(test_ml)
-        self._populate_composite_fk_data(test_ml)
+        self._create_composite_fk_schema(empty_ml)
 
-        # _table_relationship should return ALL column pairs of the composite FK
-        # Need to refresh the model to pick up newly created tables
-        test_ml.model.refresh_model()
-        col_pairs = test_ml.model._planner._table_relationship("Child", "Parent")
+        # Pick up the newly created tables
+        empty_ml.model.refresh_model()
+        col_pairs = empty_ml.model._planner._table_relationship("Child", "Parent")
 
         # With a composite FK (Parent_RID, Parent_Group) → (RID, Group),
         # we expect 2 column pairs
@@ -193,96 +187,40 @@ class TestCompositeFKDenormalize:
         assert fk_col_names == {"Parent_RID", "Parent_Group"}, f"FK columns: {fk_col_names}"
         assert pk_col_names == {"RID", "Group"}, f"PK columns: {pk_col_names}"
 
-    def test_denormalize_across_composite_fk(self, test_ml: DerivaML, tmp_path):
-        """Denormalization must produce correct rows across composite FKs.
+    def test_bag_export_and_denormalize_across_composite_fk(self, empty_ml: DerivaML):
+        """Bag export and denormalization both follow a composite FK.
 
-        This is the core bug: bag.get_denormalized_as_dataframe(["Child", "Parent"])
-        should return 3 rows (one per Child), each joined to their Parent.
-        Currently returns 0 rows because the composite FK join is incomplete.
+        FaceBase-style bug: the composite FK join was incomplete, so the bag
+        exported ``Parent`` with 0 rows and ``["Child", "Parent"]`` denormalized
+        to 0 rows. One dataset of Child members, one bag, three checks:
+
+        * the bag holds the reachable Parent and Group rows (export traversal
+          in :class:`deriva.bag.catalog_builder.CatalogBagBuilder` via
+          :class:`DatasetBagBuilder`);
+        * ``Child`` + ``Parent`` gives one row per Child joined to its Parent;
+        * the chain Child →(composite FK)→ Parent →(simple FK)→ Group works.
         """
-        self._create_composite_fk_schema(test_ml)
-        data = self._populate_composite_fk_data(test_ml)
+        self._create_composite_fk_schema(empty_ml)
+        data = self._populate_composite_fk_data(empty_ml)
+        dataset = self._create_dataset_with_children(empty_ml, data, "Composite FK test dataset")
+        bag = dataset.download_dataset_bag(version=dataset.current_version, materialize=False)
 
-        dataset = self._create_dataset_with_children(test_ml, data, "Composite FK test dataset")
-
-        # Download bag and denormalize
-        version = dataset.current_version
-        bag = dataset.download_dataset_bag(version=version, materialize=False)
-
-        # Verify Child table is in the bag with data
-        child_df = bag.get_table_as_dataframe("Child")
-        assert len(child_df) == 3, f"Expected 3 children in bag, got {len(child_df)}"
-
-        # Verify Parent table is in the bag with data (this is where the bug manifests)
-        parent_df = bag.get_table_as_dataframe("Parent")
-        assert len(parent_df) == 2, (
-            f"Expected 2 parents in bag, got {len(parent_df)}. "
-            "Composite FK path traversal likely failed to export parent data."
+        # Bag export
+        assert len(bag.get_table_as_dataframe("Child")) == 3
+        assert len(bag.get_table_as_dataframe("Parent")) == 2, (
+            "Composite FK path traversal failed to export parent data."
         )
+        assert len(bag.get_table_as_dataframe("Group")) == 2, "Transitive FK path through composite FK is broken."
 
-        # Denormalize Child + Parent — should produce 3 rows
+        # Child + Parent: one row per child, each with its own parent.
         df = bag.get_denormalized_as_dataframe(include_tables=["Child", "Parent"])
-        assert len(df) == 3, (
-            f"Expected 3 denormalized rows (one per child), got {len(df)}. "
-            "Composite FK join in denormalization is likely incomplete."
-        )
+        assert len(df) == 3, "Composite FK join in denormalization is incomplete."
+        assert set(df["Child.Label"]) == {"Child1A", "Child1B", "Child2A"}
+        assert set(df["Parent.Name"]) == {"Parent1", "Parent2"}
+        parent_of = dict(zip(df["Child.Label"], df["Parent.Name"], strict=True))
+        assert parent_of == {"Child1A": "Parent1", "Child1B": "Parent1", "Child2A": "Parent2"}
 
-        # Verify join is correct — each child should have their parent's name
-        child_labels = set(df["Child.Label"].tolist())
-        assert child_labels == {"Child1A", "Child1B", "Child2A"}
-
-        parent_names = set(df["Parent.Name"].tolist())
-        assert parent_names == {"Parent1", "Parent2"}
-
-    def test_denormalize_three_table_chain_with_composite_fk(self, test_ml: DerivaML, tmp_path):
-        """Denormalize through a chain: Child →(composite FK)→ Parent →(simple FK)→ Group.
-
-        Tests that composite FKs don't break multi-hop denormalization.
-        """
-        self._create_composite_fk_schema(test_ml)
-        data = self._populate_composite_fk_data(test_ml)
-
-        dataset = self._create_dataset_with_children(test_ml, data, "Three-table composite FK test")
-
-        version = dataset.current_version
-        bag = dataset.download_dataset_bag(version=version, materialize=False)
-
-        # Denormalize all three tables
-        df = bag.get_denormalized_as_dataframe(include_tables=["Child", "Parent", "Group"])
-        assert len(df) == 3, (
-            f"Expected 3 rows for 3-table chain, got {len(df)}. Composite FK may be breaking the multi-hop join."
-        )
-
-        # Verify Group names are present
-        group_names = set(df["Group.Name"].tolist())
-        assert group_names == {"Alpha", "Beta"}
-
-    def test_bag_export_populates_parent_table_via_composite_fk(self, test_ml: DerivaML, tmp_path):
-        """Bag export must follow composite FK paths to populate parent tables.
-
-        The bag should contain Parent rows that are reachable via composite FK
-        from Child members. Exercises the FK-path traversal in
-        :class:`deriva.bag.catalog_builder.CatalogBagBuilder` via
-        :class:`DatasetBagBuilder` (the post-cutover pipeline).
-        """
-        self._create_composite_fk_schema(test_ml)
-        data = self._populate_composite_fk_data(test_ml)
-
-        dataset = self._create_dataset_with_children(test_ml, data, "Bag export composite FK test")
-
-        version = dataset.current_version
-        bag = dataset.download_dataset_bag(version=version, materialize=False)
-
-        # Both parent rows should be in the bag (reachable from children)
-        parent_df = bag.get_table_as_dataframe("Parent")
-        assert len(parent_df) >= 2, (
-            f"Expected at least 2 parents in bag via composite FK path, got {len(parent_df)}. "
-            "Bag export FK traversal is not following composite FKs correctly."
-        )
-
-        # Group rows should also be reachable (Parent → Group is a simple FK)
-        group_df = bag.get_table_as_dataframe("Group")
-        assert len(group_df) >= 2, (
-            f"Expected at least 2 groups in bag, got {len(group_df)}. "
-            "Transitive FK path through composite FK is broken."
-        )
+        # Three-table chain
+        df3 = bag.get_denormalized_as_dataframe(include_tables=["Child", "Parent", "Group"])
+        assert len(df3) == 3, "Composite FK breaks the multi-hop join."
+        assert set(df3["Group.Name"]) == {"Alpha", "Beta"}

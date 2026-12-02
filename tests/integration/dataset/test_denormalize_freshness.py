@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from deriva_ml import DerivaML
+from tests.helpers.datasets import list_datasets
 
 
 @pytest.mark.xfail(
@@ -38,12 +38,13 @@ from deriva_ml import DerivaML
         "visible to anyone reading the test suite."
     ),
 )
-def test_denormalize_does_not_observe_server_side_delete(dataset_test, tmp_path):
+def test_denormalize_does_not_observe_server_side_delete(demo_catalog):
     """Server-side delete between two denormalize calls is NOT observed.
 
     Procedure:
 
-    1. Live-catalog denormalize on a small dataset; capture the
+    1. Live-catalog denormalize on a nested demo dataset that has direct
+       Subject members (the demo top dataset has none); capture the
        baseline Subject RID set.
     2. Delete one Subject membership from the dataset server-side via
        ``Dataset.delete_dataset_members``.
@@ -58,21 +59,15 @@ def test_denormalize_does_not_observe_server_side_delete(dataset_test, tmp_path)
     perspective, denormalize-after-delete still returns the deleted
     row. That's what xfail makes visible.
     """
-    ml = DerivaML(
-        dataset_test.catalog.hostname,
-        dataset_test.catalog.catalog_id,
-        working_dir=tmp_path,
-        use_minid=False,
-    )
-
-    dataset = dataset_test.dataset_description.dataset
+    candidates = [
+        d.dataset
+        for d in list_datasets(demo_catalog.dataset_description)
+        if len(d.dataset.list_dataset_members(recurse=False).get("Subject", [])) >= 2
+    ]
+    assert candidates, "Demo hierarchy should have a dataset with >=2 direct Subject members"
+    dataset = candidates[0]
 
     # First denormalize: capture the baseline Subject RID set.
-    members_before = dataset.list_dataset_members(recurse=False)
-    subject_members = members_before.get("Subject", [])
-    if len(subject_members) < 2:
-        pytest.skip("Freshness test needs ≥2 Subject members in the dataset; demo fixture changed?")
-
     df_before = dataset.get_denormalized_as_dataframe(
         include_tables=["Subject"],
         ignore_unrelated_anchors=True,
