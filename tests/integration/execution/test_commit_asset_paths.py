@@ -13,7 +13,7 @@ end state) with the asset-row details of the bag-commit upload:
   stringified ``None`` (Bug C).
 
 The strict-mode check (an annotated table raising on a RID mismatch) is
-covered by ``tests/core/test_strict_preallocated_rid.py`` and the
+covered by ``tests/integration/core/test_strict_preallocated_rid.py`` and the
 deriva-py tests.
 """
 

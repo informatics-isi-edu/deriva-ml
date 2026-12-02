@@ -2,7 +2,7 @@
 
 The other cache and execution-directory placeholder tests that used to live
 in the integration module are covered by
-``tests/core/test_storage_management.py`` (``clear_cache``,
+``tests/unit/core/test_storage_management.py`` (``clear_cache``,
 ``list_execution_dirs``, ``get_storage_summary``). Live execution-directory
 tests are in ``tests/integration/execution/test_storage.py``.
 """

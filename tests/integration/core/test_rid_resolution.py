@@ -8,17 +8,10 @@ from deriva_ml.core.mixins.rid_resolution import BatchRidResult
 class TestRidResolution:
     """Tests for resolve_rid and resolve_rids methods."""
 
-    def test_resolve_rids_batch(self, catalog_with_datasets):
+    def test_resolve_rids_batch(self, demo_catalog_ro):
         """Test batch RID resolution returns correct table information."""
-        ml_instance, _ = catalog_with_datasets  # Fixture returns (ml, dataset_description)
-
-        # Get some RIDs from the catalog to test with
-        # First, get dataset members which we know exist
-        datasets = list(ml_instance.find_datasets())
-        assert len(datasets) > 0, "Need at least one dataset for testing"
-
-        dataset = datasets[0]
-        members = dataset.list_dataset_members()
+        ml_instance = demo_catalog_ro.ml
+        members = demo_catalog_ro.dataset_description.dataset.list_dataset_members(recurse=True)
 
         # Collect some RIDs to resolve
         rids_to_resolve = []
@@ -29,8 +22,7 @@ class TestRidResolution:
                 rids_to_resolve.append(rid)
                 expected_tables[rid] = table_name
 
-        if not rids_to_resolve:
-            pytest.skip("No dataset members to test with")
+        assert rids_to_resolve, "the demo datasets must have members"
 
         # Batch resolve all RIDs
         results = ml_instance.resolve_rids(rids_to_resolve)
@@ -46,76 +38,46 @@ class TestRidResolution:
             assert result.table is not None
             assert result.schema_name is not None
 
-    def test_resolve_rids_empty(self, test_ml):
-        """Test batch resolution with empty input returns empty dict."""
-        ml_instance = test_ml
-        results = ml_instance.resolve_rids([])
-        assert results == {}
-
-    def test_resolve_rids_invalid(self, test_ml):
-        """Test batch resolution with invalid RIDs raises typed exception.
+    def test_resolve_rids_empty_and_invalid(self, empty_ml):
+        """Empty input returns an empty dict; an invalid RID raises a typed exception.
 
         ``resolve_rids`` raises ``DerivaMLRidsNotFound`` (a
-        ``DerivaMLNotFoundError`` subclass) carrying the
-        unresolved set as ``e.missing_rids`` — callers can read
-        that attribute directly without string-parsing the
-        message.
+        ``DerivaMLNotFoundError`` subclass) carrying the unresolved set as
+        ``e.missing_rids``, so callers need not string-parse the message.
         """
         from deriva_ml.core.exceptions import DerivaMLRidsNotFound
 
-        ml_instance = test_ml
+        assert empty_ml.resolve_rids([]) == {}
         with pytest.raises(DerivaMLRidsNotFound) as exc_info:
-            ml_instance.resolve_rids(["INVALID-RID-123"])
+            empty_ml.resolve_rids(["INVALID-RID-123"])
         assert exc_info.value.missing_rids == {"INVALID-RID-123"}
 
-    def test_resolve_rids_with_candidate_tables(self, catalog_with_datasets):
+    def test_resolve_rids_with_candidate_tables(self, demo_catalog_ro):
         """Test batch resolution with specific candidate tables."""
-        ml_instance, _ = catalog_with_datasets  # Fixture returns (ml, dataset_description)
-
-        # Get element types to use as candidates
+        ml_instance = demo_catalog_ro.ml
         element_types = list(ml_instance.list_dataset_element_types())
-        if not element_types:
-            pytest.skip("No dataset element types configured")
+        assert element_types, "the demo catalog configures dataset element types"
 
-        # Get some members from datasets
-        datasets = list(ml_instance.find_datasets())
-        if not datasets:
-            pytest.skip("No datasets available")
-
-        dataset = datasets[0]
-        members = dataset.list_dataset_members()
-
-        # Find RIDs that belong to one of the element types
+        members = demo_catalog_ro.dataset_description.dataset.list_dataset_members(recurse=True)
         rids_to_resolve = []
         for table in element_types:
-            if table.name in members:
-                for record in members[table.name][:1]:
-                    rids_to_resolve.append(record["RID"])
+            if members.get(table.name):
+                rids_to_resolve.append(members[table.name][0]["RID"])
                 break
+        assert rids_to_resolve, "no demo member lies in a dataset element table"
 
-        if not rids_to_resolve:
-            pytest.skip("No matching RIDs found")
-
-        # Resolve with specific candidate tables
         results = ml_instance.resolve_rids(rids_to_resolve, candidate_tables=element_types)
         assert len(results) == len(rids_to_resolve)
 
-    def test_resolve_rid_single(self, catalog_with_datasets):
+    def test_resolve_rid_single(self, demo_catalog_ro):
         """Test single RID resolution still works."""
-        ml_instance, _ = catalog_with_datasets  # Fixture returns (ml, dataset_description)
+        dataset_rid = demo_catalog_ro.dataset_description.dataset.dataset_rid
 
-        # Get a dataset RID which we know exists
-        datasets = list(ml_instance.find_datasets())
-        assert len(datasets) > 0
-
-        dataset_rid = datasets[0].dataset_rid
-
-        # Single resolve
-        result = ml_instance.resolve_rid(dataset_rid)
+        result = demo_catalog_ro.ml.resolve_rid(dataset_rid)
         assert result.rid == dataset_rid
         assert result.table.name == "Dataset"
 
-    def test_resolve_rids_default_candidates_probes_not_scans(self, test_ml):
+    def test_resolve_rids_default_candidates_probes_not_scans(self, empty_ml):
         """With candidate_tables=None, resolve_rids discovers each RID's table
         via the server (resolve_rid / /entity_rid) instead of scanning every
         table in the catalog.
@@ -132,7 +94,7 @@ class TestRidResolution:
         cost far fewer than the number of candidate tables it would otherwise
         scan. RIDs come from freshly-inserted catalog rows, never literals.
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
 
         # How many tables the legacy scan would have walked.
         n_tables = sum(
@@ -178,7 +140,7 @@ class TestRidResolution:
             f"not a per-table scan of up to {n_tables} tables."
         )
 
-    def test_resolve_rids_probe_path_mixes_valid_and_invalid(self, test_ml):
+    def test_resolve_rids_probe_path_mixes_valid_and_invalid(self, empty_ml):
         """The probe (candidate_tables=None) path resolves valid RIDs and routes
         an invalid one into the not-found set rather than aborting.
 
@@ -191,7 +153,7 @@ class TestRidResolution:
         """
         from deriva_ml.core.exceptions import DerivaMLRidsNotFound
 
-        ml_instance = test_ml
+        ml_instance = empty_ml
         pb = ml_instance.pathBuilder()
         file_path = pb.schemas[ml_instance.ml_schema].tables["File"]
         rows = [
@@ -205,7 +167,7 @@ class TestRidResolution:
         # Only the invalid RID is reported missing; the valid ones resolved.
         assert exc_info.value.missing_rids == {"INVALID-RID-999"}
 
-    def test_resolve_rids_large_batch_chunks_under_url_limit(self, test_ml):
+    def test_resolve_rids_large_batch_chunks_under_url_limit(self, empty_ml):
         """resolve_rids resolves a large RID set by chunking its queries.
 
         A single ``RID = Any(*rids)`` filter goes into the GET URL path, so
@@ -224,7 +186,7 @@ class TestRidResolution:
         """
         from deriva_ml.core.mixins.rid_resolution import _MAX_RIDS_PER_QUERY
 
-        ml_instance = test_ml
+        ml_instance = empty_ml
         pb = ml_instance.pathBuilder()
         file_path = pb.schemas[ml_instance.ml_schema].tables["File"]
 

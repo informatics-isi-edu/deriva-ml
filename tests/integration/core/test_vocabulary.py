@@ -1,12 +1,12 @@
 import pytest
 
 from deriva_ml import DerivaMLException, DerivaMLInvalidTerm
-from deriva_ml.core.definitions import VocabularyTerm, VocabularyTermHandle
+from deriva_ml.core.definitions import VocabularyTermHandle
 
 
 class TestVocabulary:
-    def test_vocabulary_create(self, test_ml):
-        ml_instance = test_ml
+    def test_vocabulary_create(self, empty_ml):
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV1", "A vocab")
         assert next((t for t in ml_instance.model.find_vocabularies() if t.name == "CV1"), None)
 
@@ -24,26 +24,8 @@ class TestVocabulary:
         with pytest.raises(DerivaMLException):
             ml_instance.create_vocabulary("CV1", "A vocab")
 
-    def test_vocabulary_term(self):
-        """Test VocabularyTerm model."""
-        term = VocabularyTerm(
-            Name="Test Term",
-            Synonyms=["test", "term"],
-            ID="TEST:001",
-            URI="http://example.com/test",
-            Description="A test term",
-            RID="1234",
-        )
-
-        assert term.name == "Test Term"
-        assert term.synonyms == ("test", "term")  # Returns tuple, not list
-        assert term.id == "TEST:001"
-        assert term.uri == "http://example.com/test"
-        assert term.description == "A test term"
-        assert term.rid == "1234"
-
-    def test_add_term(self, test_ml):
-        ml_instance = test_ml
+    def test_add_term(self, empty_ml):
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV2", "A vocab")
 
         # Check for new term
@@ -59,17 +41,17 @@ class TestVocabulary:
         with pytest.raises(DerivaMLInvalidTerm):
             ml_instance.add_term("CV2", "T1", description="A vocab", exists_ok=False)
 
-    def test_add_term_synonyms(self, test_ml):
-        ml_instance = test_ml
+    def test_add_term_synonyms(self, empty_ml):
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV3", "A vocab")
 
         ml_instance.add_term("CV3", "T3", synonyms=["S1", "S2"], description="A vocab")
         assert ml_instance.lookup_term("CV3", "S1").name == "T3"
         # Check synonyms
 
-    def test_vocabulary_cache(self, test_ml):
+    def test_vocabulary_cache(self, empty_ml):
         """Test that vocabulary term lookups are cached for performance."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_Cache", "Test caching")
 
         # Add multiple terms
@@ -106,9 +88,9 @@ class TestVocabulary:
         assert term1_again.name == "Term1"
         assert cache_key in ml_instance._get_vocab_cache()
 
-    def test_add_synonym(self, test_ml):
+    def test_add_synonym(self, empty_ml):
         """Test adding synonyms to an existing term via property setter."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_Syn", "Test synonyms")
 
         # Add a term without synonyms
@@ -140,9 +122,9 @@ class TestVocabulary:
             term.synonyms = current + ("Alias1",)
         assert term.synonyms.count("Alias1") == 1
 
-    def test_remove_synonym(self, test_ml):
+    def test_remove_synonym(self, empty_ml):
         """Test removing synonyms from an existing term via property setter."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_RemSyn", "Test remove synonyms")
 
         # Add a term with synonyms
@@ -169,9 +151,9 @@ class TestVocabulary:
         term.synonyms = tuple(s for s in term.synonyms if s != "NonExistent")
         assert "Alias2" in term.synonyms
 
-    def test_vocabulary_term_handle(self, test_ml):
+    def test_vocabulary_term_handle(self, empty_ml):
         """Test VocabularyTermHandle class and its property setters."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_Handle", "Test VocabularyTermHandle")
 
         # Add a term - should return VocabularyTermHandle
@@ -187,9 +169,9 @@ class TestVocabulary:
         fresh_term = ml_instance.lookup_term("CV_Handle", "HandleTest")
         assert fresh_term.description == "Updated description"
 
-    def test_vocabulary_term_handle_delete(self, test_ml):
+    def test_vocabulary_term_handle_delete(self, empty_ml):
         """Test VocabularyTermHandle.delete() method."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_HandleDel", "Test VocabularyTermHandle delete")
 
         # Add a term
@@ -202,9 +184,9 @@ class TestVocabulary:
         with pytest.raises(DerivaMLInvalidTerm):
             ml_instance.lookup_term("CV_HandleDel", "ToDelete")
 
-    def test_cache_invalidation_on_synonym_update(self, test_ml):
+    def test_cache_invalidation_on_synonym_update(self, empty_ml):
         """Test that cache is properly invalidated when synonyms are updated."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_CacheInv", "Test cache invalidation")
 
         # Add a term with synonyms
@@ -225,9 +207,9 @@ class TestVocabulary:
         found = ml_instance.lookup_term("CV_CacheInv", "NewAlias")
         assert found.name == "CacheTerm"
 
-    def test_synonyms_returns_tuple(self, test_ml):
+    def test_synonyms_returns_tuple(self, empty_ml):
         """Test that synonyms property returns tuple to prevent accidental mutation."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_Tuple", "Test tuple return")
 
         ml_instance.add_term("CV_Tuple", "TupleTerm", description="Test", synonyms=["a", "b"])
@@ -241,9 +223,9 @@ class TestVocabulary:
         with pytest.raises(AttributeError):
             term.synonyms.append("c")
 
-    def test_delete_term_unused(self, test_ml):
+    def test_delete_term_unused(self, empty_ml):
         """Test deleting an unused term."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.create_vocabulary("CV_Del", "Test delete")
 
         # Add a term
@@ -257,9 +239,9 @@ class TestVocabulary:
         with pytest.raises(DerivaMLInvalidTerm):
             ml_instance.lookup_term("CV_Del", "ToDelete")
 
-    def test_delete_term_in_use(self, test_ml):
+    def test_delete_term_in_use(self, empty_ml):
         """Test that deleting a term in use raises an exception."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         from deriva_ml import MLVocab
         from deriva_ml.execution.execution import ExecutionConfiguration
 

@@ -5,7 +5,7 @@ plus ``bdbag_api.make_bag`` so status detection sees structurally
 valid bags. Assets are synthesized as ``{rid}_{md5}`` directories.
 
 DerivaML methods are exercised unbound against a lightweight harness
-(same pattern as tests/core/test_storage_management.py).
+(same pattern as tests/unit/core/test_storage_management.py).
 """
 
 from __future__ import annotations
@@ -523,7 +523,7 @@ class TestDerivaMLSurface:
 
         # get_storage_summary calls these as self.<method>(); bind the
         # real implementations to the harness (existing pattern in
-        # tests/core/test_storage_management.py).
+        # tests/unit/core/test_storage_management.py).
         harness.get_cache_size = lambda: DerivaML.get_cache_size(harness)
         harness.list_execution_dirs = lambda: DerivaML.list_execution_dirs(harness)
         harness.list_cached_bags = lambda: DerivaML.list_cached_bags(harness)

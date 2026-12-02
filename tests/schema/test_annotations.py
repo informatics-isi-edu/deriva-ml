@@ -98,6 +98,14 @@ def test_navbar_menu_includes_required_sections() -> None:
         assert names.count(required) == 1, f"section '{required}' should appear exactly once; got names={names}"
 
 
+def test_navbar_menu_deriva_ml_section_links_core_tables() -> None:
+    """The Deriva-ML section links the core ML tables by their display names."""
+    menu = build_navbar_menu(_make_model())
+    section = next(c for c in menu["children"] if c.get("name") == "Deriva-ML")
+    names = {c.get("name") for c in section["children"]}
+    assert {"Workflow", "Execution", "Execution Metadata", "Execution Asset", "Dataset", "Dataset Version"} <= names
+
+
 # ---------------------------------------------------------------------------
 # URL construction
 # ---------------------------------------------------------------------------

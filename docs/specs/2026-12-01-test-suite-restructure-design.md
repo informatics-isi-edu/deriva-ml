@@ -87,7 +87,7 @@ The first four items below fail even with no catalog:
 - `tests/unit/execution/test_workflow_from_catalog.py::test_fresh_workflow_still_derives`
   fails with `DID NOT RAISE` under the documented `DERIVA_ML_ALLOW_DIRTY=true`.
   Its fixture clears the other environment escape hatches but not that one.
-- `tests/core/test_file.py::TestFiles` is a setup helper whose `Test*` name
+- `tests/integration/core/test_file.py::TestFiles` is a setup helper whose `Test*` name
   draws a pytest collection warning on every run. (Its tests live in `TestFile`
   and do run.) It also wrote its file tree to an uncleaned system temp dir
   instead of `tmp_path`.
@@ -692,9 +692,13 @@ Each step is its own PR, and the suite stays green between steps.
    working-dir branch is now tested with `Path.home()` redirected instead
    of by writing into `~/.deriva-ml`). Known leak, not yet fixed: the
    execution area's workflow-script and notebook subprocess tests still
-   write under `~/.deriva-ml`. Still to do: `core`, `schema`, `catalog`,
-   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top level,
-   and the schema regeneration.
+   write under `~/.deriva-ml`. `core` is done: 2.7 → 2.0 min, 64
+   integration + 222 unit tests, no statement coverage lost; the online →
+   offline round trip is kept once, the live annotation checks go from 9
+   to 2 (the Deriva-ML sub-menu is now pinned in
+   `tests/schema/test_annotations.py`), and the strict-mode leak is gone.
+   Still to do: `schema`, `catalog`, `experiment`, `asset`, `cli`,
+   `config`, `local_db`, `tools`, top level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

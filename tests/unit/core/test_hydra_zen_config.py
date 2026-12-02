@@ -122,6 +122,7 @@ class TestHydraZenDerivaMLConfig:
             catalog_id="99",
             working_dir=str(tmp_path / "work"),
         )
+        assert conf.working_dir == str(tmp_path / "work")
 
         # The compute_workdir resolver should use this path with catalog_id and hostname
         computed = DerivaMLConfig.compute_workdir(tmp_path / "work", "99", "test.example.org")
