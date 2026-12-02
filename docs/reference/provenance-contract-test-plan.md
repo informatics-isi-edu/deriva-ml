@@ -206,9 +206,9 @@ and aborted rows directly, with no dependency on the migration script.
 
 ## File layout
 
-- `tests/execution/test_provenance_contract.py` — A, B, C, D, F, G and
+- `tests/integration/execution/test_provenance_contract.py` — A, B, C, D, F, G and
   H3 (the lifecycle/edge/sentinel contract and the audit, live).
-- `tests/execution/test_local_file_input.py` — E (LocalFile, validate_assets
+- `tests/integration/execution/test_local_file_input.py` — E (LocalFile, validate_assets
   routing, download-skip); split unit vs live within.
 - Extend existing files for EXISTS rows; do not duplicate.
 

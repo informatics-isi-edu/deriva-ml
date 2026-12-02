@@ -350,6 +350,23 @@ def workflow_terms(test_ml):
 
 
 @pytest.fixture(autouse=True)
+def _reset_multirun_state_between_tests():
+    """Clear the multirun singleton before and after every test.
+
+    ``deriva_ml.execution.runner._multirun_state`` is a module-level
+    singleton holding the active parent-execution context. A test that
+    leaves a parent execution set would otherwise make the next test link
+    new children to it (execution audit §C.S6). The reset is one in-process
+    call, so it runs for every test rather than only the execution area.
+    """
+    from deriva_ml.execution.runner import reset_multirun_state
+
+    reset_multirun_state()
+    yield
+    reset_multirun_state()
+
+
+@pytest.fixture(autouse=True)
 def log_test_boundaries():
     """Print test start/end markers for debugging."""
     print("\n--- Starting test ---")

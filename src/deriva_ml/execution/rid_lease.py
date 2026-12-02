@@ -31,7 +31,7 @@ only the missing ones. This is exactly what the UUID4 ``ID`` token
 was designed for (see :func:`generate_lease_token`).
 
 This ERMrest guarantee is pinned for *our* CI by
-``tests/execution/test_rid_lease_idempotency_contract.py`` — if a
+``tests/integration/execution/test_rid_lease_idempotency_contract.py`` — if a
 future server/deriva-py change drops the ``(RCB, ID)`` unique key,
 that test fails and this reconcile logic must be revisited.
 """

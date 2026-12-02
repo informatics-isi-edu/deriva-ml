@@ -332,12 +332,27 @@ def test_parallel_fetch_uses_multiple_threads():
 
         return fetch
 
+    # An instant fetch lets one pool thread finish every task before a second
+    # starts, so the parallel fetch holds until a second thread has arrived
+    # (or 2 s pass). A pool that fans out always gets there; a sequential one
+    # times out and still fails the assertion.
     seen_par: set[int] = set()
+    lock = threading.Lock()
+    second_thread = threading.Event()
+
+    def parallel_fetch(schema, table, columns):
+        with lock:
+            seen_par.add(threading.get_ident())
+            if len(seen_par) > 1:
+                second_thread.set()
+        second_thread.wait(timeout=2)
+        return [{"RID": f"{table}-0"}]
+
     compute_reachability(
         reached=_multi_reached(names),
         anchor_rids=[],
         model=model,
-        fetch=make_fetch(seen_par),
+        fetch=parallel_fetch,
         max_workers=4,
     )
     assert len(seen_par) > 1, "parallel path did not use multiple threads"

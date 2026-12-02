@@ -195,7 +195,7 @@ uv run deriva-ml-run +experiment=my_experiment
 For automated tests and CI pipelines you can set `DERIVA_ML_ALLOW_DIRTY=true` or pass `--allow-dirty` on the CLI. This suppresses the warning and allows the run to proceed:
 
 ```bash
-DERIVA_ML_ALLOW_DIRTY=true uv run pytest tests/execution/
+DERIVA_ML_ALLOW_DIRTY=true uv run pytest tests/integration/execution/
 ```
 
 !!! warning

@@ -96,8 +96,10 @@ points are `core/mixins/execution.py::ExecutionMixin.lookup_lineage` and
     root-arc execution, not one candidate.
 13. **One engine, two frontends.** `TreeBuilder` (lineage) and
     `ClosureBuilder` (closure) consume `WalkEngine`; neither frontend
-    calls the other. `lookup_lineage`'s output is byte-identical to the
-    pre-engine walk, pinned by `tests/execution/test_lineage_goldens.py`.
+    calls the other. `lookup_lineage`'s output was byte-identical to the
+    pre-engine walk (golden files pinned it during the refactor, since
+    retired); the lineage scenarios are asserted in
+    `tests/unit/execution/test_lookup_lineage_unit.py`.
     The closure follows every asset Output producer and reports more than
     one as `multiple_asset_producers`.
 14. **No ancestry** (ruling 8). `Dataset_Dataset` containment is

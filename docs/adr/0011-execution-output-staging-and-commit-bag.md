@@ -44,7 +44,7 @@ FK-safe load; that requires knowing the asset RIDs before upload.
    lease response is retried by reconciling: the client-generated
    lease token plus ERMrest's `(RCB, ID)` unique key let
    `post_lease_batch` re-POST only the tokens that did not land
-   (pinned by `tests/execution/test_rid_lease_idempotency_contract.py`).
+   (pinned by `tests/integration/execution/test_rid_lease_idempotency_contract.py`).
 4. **Metadata is validated before any upload work.**
    `asset/manifest.py::_validate_pending_asset_metadata` checks every
    pending asset for missing NOT-NULL metadata and raises one
