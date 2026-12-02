@@ -35,7 +35,7 @@ from deriva_ml.dataset.aux_classes import DatasetSpec
 from deriva_ml.execution.execution import Execution, ExecutionConfiguration
 from deriva_ml.execution.state_store import ExecutionStatus
 from deriva_ml.execution.workflow import Workflow
-from tests.test_utils import create_jupyter_kernel, destroy_jupyter_kernel
+from tests.helpers.jupyter import create_jupyter_kernel, destroy_jupyter_kernel
 
 # =============================================================================
 # Test Fixtures

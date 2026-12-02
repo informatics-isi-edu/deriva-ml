@@ -63,7 +63,7 @@ they produce a catalog record that is unambiguous and reconstructable.
    ["Status"])` parses a catalog row with no translation layer. The
    vocabulary and the FK from `Execution.Status` are specified in
    [schema.md](../reference/schema.md#execution_status). The legacy
-   `Status` enum is gone; `tests/test_migration_complete.py` guards it.
+   `Status` enum is gone; `tests/unit/execution/test_migration_complete.py` guards it.
 7. **No progress-message API.** `update_status(target, *, error=None)`
    records `error` only on `Failed`/`Aborted`; progress chatter goes to
    logging. The catalog `Status_Detail` is projected as the error, else

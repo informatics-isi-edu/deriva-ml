@@ -459,7 +459,7 @@ def denorm_schema_feature(tmp_path: Path) -> Path:
     that aren't features.
 
     Used by the planner-rules tests in
-    :mod:`tests.local_db.test_planner_rules` to exercise the
+    :mod:`tests.unit.local_db.test_planner_rules` to exercise the
     transparency widening introduced for issue #174.
     """
     doc = _base_schema_doc()
@@ -1532,8 +1532,8 @@ def _base_schema_doc() -> dict:
 # than a canned shape so both association tables are present.
 
 # Canned catalog schemas shared by the offline tests (tests/helpers/schemas/).
-_DEMO_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "helpers" / "schemas" / "demo-catalog-schema.json"
-_EYE_AI_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "helpers" / "schemas" / "eye-ai-catalog-schema.json"
+_DEMO_CATALOG_SCHEMA = Path(__file__).resolve().parents[2] / "helpers" / "schemas" / "demo-catalog-schema.json"
+_EYE_AI_CATALOG_SCHEMA = Path(__file__).resolve().parents[2] / "helpers" / "schemas" / "eye-ai-catalog-schema.json"
 
 
 class _DenormDatasetStub:

@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Patterns that, if found in src/deriva_ml/, indicate an incomplete
 # migration. The validator runs each via grep -rEn.
@@ -32,7 +32,7 @@ FORBIDDEN_PATTERNS = [
 # Files that legitimately reference these patterns and should be
 # excluded (this very test file matches its own patterns).
 ALLOW_FILES = {
-    "tests/test_migration_complete.py",
+    "tests/unit/execution/test_migration_complete.py",
 }
 
 

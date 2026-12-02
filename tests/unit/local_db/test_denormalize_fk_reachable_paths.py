@@ -74,7 +74,7 @@ def test_genuine_column_ambiguity_still_raises(denorm_diamond_deriva_model):
     row_per<->include-table COLUMN ambiguity must still raise after the multi-route change.
 
     Reuses the diamond fixture / ambiguous pair from
-    ``tests.local_db.test_planner_rules.TestPrepareWideTableIntegration``:
+    ``tests.unit.local_db.test_planner_rules.TestPrepareWideTableIntegration``:
     the diamond schema reaches ``Subject`` from ``Image`` via two FK paths
     (direct ``Image -> Subject`` and indirect ``Image -> Observation -> Subject``),
     a genuine column ambiguity the caller must resolve with ``via=``. The

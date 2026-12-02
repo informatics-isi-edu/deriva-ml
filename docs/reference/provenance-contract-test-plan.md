@@ -164,7 +164,7 @@ contract adoption, then never again). Its *mechanics* tests do **not** belong
 in the permanent contract suite — re-running them on every CI pass exercises a
 migration that has already happened. They live **with the backfill script**,
 in their own file (the pattern the prior migration already follows:
-`tests/test_migrate_dataset_execution_version.py` sits at `tests/` root, not
+`tests/integration/schema/test_migrate_dataset_execution_version.py` sits at `tests/` root, not
 inside `tests/execution/`), and may be deleted once the migration has run on
 all target catalogs.
 

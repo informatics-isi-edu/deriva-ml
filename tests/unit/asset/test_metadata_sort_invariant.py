@@ -42,7 +42,6 @@ from unittest.mock import MagicMock
 from deriva_ml.core import upload_layout
 from deriva_ml.execution import bag_commit
 
-
 # ---------------------------------------------------------------------------
 # Structural pins — grep the source for the canonical pattern
 # ---------------------------------------------------------------------------

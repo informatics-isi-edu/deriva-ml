@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-DOC_PATH = Path(__file__).resolve().parent.parent.parent / "docs" / "reference" / "schema.md"
+DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "reference" / "schema.md"
 
 # MLTable members that are dynamically-named (not extractable from static
 # AST analysis of create_schema.py). These exist at runtime but aren't

@@ -34,7 +34,7 @@ This ADR records the decisions as they hold in code.
    - `dataset/dataset_bag.py::DatasetBag`
 
    The `interfaces.py::DatasetLike` protocol declares the surface, and
-   `tests/test_dataset_like_signature_parity.py` pins `Dataset` and
+   `tests/unit/dataset/test_dataset_like_signature_parity.py` pins `Dataset` and
    `DatasetBag` to it.
 2. **`feature_values` reads one feature and returns typed records.** It
    returns `Iterable[FeatureRecord]`, not a DataFrame, which keeps pandas

@@ -788,7 +788,7 @@ feature-association table (e.g.
 `"Execution_Image_Image_Classification"`).
 
 The test suite pins this contract in two places, both in
-`tests/local_db/test_denormalizer.py`:
+`tests/unit/local_db/test_denormalizer.py`:
 
 - `TestFeatureNameResolution::test_describe_and_run_agree` checks
   `{name for name, _ in plan["columns"]} == set(df.columns)`.
@@ -909,7 +909,7 @@ catalog are marked `live`; cases against an in-memory engine +
 | C.5x | Mutation → re-denormalize. **Deletion or update** server-side between calls. | live, `xfail(strict=False)` — `tests/integration/dataset/test_denormalize_freshness.py` (deletion case) | freshness limitation — see §6.5 |
 | C.6 | `split_dataset` then live denormalize of the parent | live | parent's feature rows visible |
 | C.7 | Live denormalize a Split parent containing children | live | members from children appear |
-| **C.8** | **Two element paths converge on the same target table with disjoint rid sets (F5)** | unit | **every Image RID reachable via either path is fetched; local cache equals the union (covered by `tests/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`)** |
+| **C.8** | **Two element paths converge on the same target table with disjoint rid sets (F5)** | unit | **every Image RID reachable via either path is fetched; local cache equals the union (covered by `tests/unit/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`)** |
 
 ### Layer D — Cross-channel parity
 
@@ -944,7 +944,7 @@ catalog are marked `live`; cases against an in-memory engine +
 Recorded 2026-05-26. The Layer C, D and E entries were re-checked on
 2026-12-01; the other rows were not re-audited.
 
-- **Layer A**: covered by `tests/local_db/test_paged_fetcher.py`
+- **Layer A**: covered by `tests/unit/local_db/test_paged_fetcher.py`
   (A.1–A.7 in `TestFetchByRids`; A.8 is the new defensive case).
 - **Layer B**: B.1, B.2, B.7 covered. B.3, B.4, B.5, B.6, B.8
   are fix-pass additions for A01.
@@ -952,7 +952,7 @@ Recorded 2026-05-26. The Layer C, D and E entries were re-checked on
   `tests/integration/dataset/test_split.py` and `test_denormalize.py`.
   C.3, C.4, C.5, C.7 are fix-pass additions. C.5x is the
   `xfail` in `tests/integration/dataset/test_denormalize_freshness.py`
-  (#241). C.8 is `tests/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`.
+  (#241). C.8 is `tests/unit/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`.
 - **Layer D**: D.1 is covered for the single-table case by
   `test_catalog_and_bag_denormalize_consistency` and for a
   multi-table plan (`Image` / `Observation` / `Subject`) by
