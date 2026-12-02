@@ -2,8 +2,8 @@
 
 Closes coverage gaps found in the 2026-05 core audit (§C.2 and §C.3).
 
-All tests here are **pure unit tests** — no live catalog, no
-``test_ml`` fixture. The class methods under test are exercised
+All tests here are **pure unit tests** — no live catalog and no
+catalog fixture. The class methods under test are exercised
 either through their helper functions (``_find_context_file``) or
 via monkeypatched ``DerivaML.__init__``.
 """

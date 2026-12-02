@@ -8,7 +8,7 @@ new copy, and the copy is deleted at teardown.
 fixture            scope     what you get
 =================  ========  ===================================================
 ``empty_catalog``  function  a fresh copy of the ``empty`` ground state
-``empty_ml``       function  ``empty_catalog.ml`` (drop-in for ``test_ml``)
+``empty_ml``       function  ``empty_catalog.ml``
 ``demo_catalog``   function  a fresh copy of the ``demo`` ground state
 ``demo_catalog_ro`` module   one ``demo`` copy shared by a module that only
                              reads it; teardown fails if the catalog changed
@@ -97,7 +97,7 @@ def empty_catalog(ground_states: GroundStates, tmp_path: Path) -> Iterator[Catal
 
 @pytest.fixture
 def empty_ml(empty_catalog: CatalogLease):
-    """``DerivaML`` on a private ``empty`` catalog (the replacement for ``test_ml``).
+    """``DerivaML`` on a private ``empty`` catalog.
 
     Returns:
         The lease's ``DerivaML`` instance.
