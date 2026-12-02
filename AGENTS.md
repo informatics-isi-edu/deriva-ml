@@ -26,7 +26,7 @@ live catalog is marked `integration` automatically (`tests/conftest.py`), so
 unit tier CI runs on every PR (`.github/workflows/tests.yml`). Areas move
 into `tests/unit/<area>/` (no server; collection fails if a test there
 requests a catalog fixture) and `tests/integration/<area>/` one at a time;
-`dataset`, `execution`, `feature`, `model` and `core` have moved, the rest still live in `tests/<area>/`. New tests go in
+`dataset`, `execution`, `feature`, `model`, `core` and `schema` have moved, the rest still live in `tests/<area>/`. New tests go in
 the two-tier layout. Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),

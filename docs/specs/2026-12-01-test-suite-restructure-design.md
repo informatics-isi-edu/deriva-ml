@@ -696,7 +696,7 @@ Each step is its own PR, and the suite stays green between steps.
    integration + 222 unit tests, no statement coverage lost; the online →
    offline round trip is kept once, the live annotation checks go from 9
    to 2 (the Deriva-ML sub-menu is now pinned in
-   `tests/schema/test_annotations.py`), and the strict-mode leak is gone.
+   `tests/unit/schema/test_annotations.py`), and the strict-mode leak is gone.
    Still to do: `schema`, `catalog`, `experiment`, `asset`, `cli`,
    `config`, `local_db`, `tools`, top level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the

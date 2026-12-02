@@ -29,7 +29,7 @@ In the `deriva-ml` schema, every FK that references a vocabulary table reference
 
 **Rationale.** A `Name`-valued FK stores a human-readable string, not an opaque RID. Raw catalog exports are self-describing; `EnumClass(row["Col"])` parses directly; migration from a plain-text column to an FK'd column requires no data conversion.
 
-**Enforcement.** `tests/schema/test_vocab_fk_convention.py` creates a fresh catalog via `create_ml_catalog`, introspects every FK in the `deriva-ml` schema, and fails if any vocabulary-targeting FK references a column other than `Name`. Deriva-py's `Table.define_association` default heuristic (`key_column_search_order=['Name', 'name', 'ID', 'id']` with `RID` as fallback) already picks `Name` for vocabulary endpoints; this convention makes the implicit behavior explicit and enforces it for new explicit FKs.
+**Enforcement.** `tests/integration/schema/test_vocab_fk_convention.py` creates a fresh catalog via `create_ml_catalog`, introspects every FK in the `deriva-ml` schema, and fails if any vocabulary-targeting FK references a column other than `Name`. Deriva-py's `Table.define_association` default heuristic (`key_column_search_order=['Name', 'name', 'ID', 'id']` with `RID` as fallback) already picks `Name` for vocabulary endpoints; this convention makes the implicit behavior explicit and enforces it for new explicit FKs.
 
 ## Table of contents
 
