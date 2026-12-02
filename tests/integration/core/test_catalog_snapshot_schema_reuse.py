@@ -1,4 +1,4 @@
-"""Unit tests for catalog_snapshot() schema reuse (no redundant /schema fetch).
+"""Live tests for catalog_snapshot() schema reuse and the pathBuilder cache.
 
 These tests verify the performance fix recorded in ADR-0013
 (docs/adr/0013-catalog-schema-reuse-and-bounded-urls.md):
@@ -14,10 +14,23 @@ from deriva_ml import DerivaML
 
 
 @pytest.fixture
-def live_ml(catalog_manager, tmp_path):
-    """A populated DerivaML instance against the test catalog."""
-    catalog_manager.ensure_populated(tmp_path)
-    return catalog_manager.get_ml_instance(tmp_path)
+def live_ml(demo_catalog_ro, tmp_path):
+    """A fresh DerivaML instance on the module's shared read-only demo catalog.
+
+    A new instance per test keeps in-memory state (snapshot cache, pathBuilder
+    cache) from leaking between tests while the catalog itself is shared.
+
+    Returns:
+        A ``DerivaML`` with its own workspace under ``tmp_path``.
+    """
+    base = demo_catalog_ro.ml
+    return DerivaML(
+        demo_catalog_ro.hostname,
+        demo_catalog_ro.catalog_id,
+        working_dir=tmp_path,
+        ml_schema=base.ml_schema,
+        credential=base.credential,
+    )
 
 
 def test_live_instance_retains_schema_json(live_ml):
@@ -169,20 +182,12 @@ def test_catalog_snapshot_validates_schema_against_snapshot(live_ml, monkeypatch
 
 
 def test_catalog_snapshot_memoized_per_id(live_ml):
-    """Repeated catalog_snapshot() for the same snapshot id returns the same object."""
+    """Repeated catalog_snapshot() for one snapshot id returns the same object, cached once."""
     sid = _a_snapshot_id(live_ml)
     first = live_ml.catalog_snapshot(sid)
+    assert len(live_ml._snapshot_cache) == 1
     second = live_ml.catalog_snapshot(sid)
     assert first is second
-
-
-def test_catalog_snapshot_cache_holds_one_entry_per_id(live_ml):
-    """catalog_snapshot caches exactly one instance per snapshot id."""
-    sid = _a_snapshot_id(live_ml)
-    a = live_ml.catalog_snapshot(sid)
-    assert len(live_ml._snapshot_cache) == 1
-    b = live_ml.catalog_snapshot(sid)
-    assert a is b
     assert len(live_ml._snapshot_cache) == 1
 
 
@@ -240,10 +245,10 @@ def _pathbuilder_table_names(ml) -> set[str]:
     return {t for s in pb.schemas.values() for t in s.tables}
 
 
-def test_pathbuilder_cache_invalidated_after_create_feature(populated_catalog):
+def test_pathbuilder_cache_invalidated_after_create_feature(empty_ml):
     """create_feature must invalidate the warmed pathBuilder cache.
 
-    Warm the cache, create a feature on the demo ``Subject`` table (which
+    Warm the cache, create a feature on the ``Subject`` table (which
     runs ``add_term`` -> pathBuilder, then an in-place ``create_table`` for
     the feature association table), then read through a fresh pathBuilder.
     The new feature association table must be visible — a stale cached
@@ -251,7 +256,7 @@ def test_pathbuilder_cache_invalidated_after_create_feature(populated_catalog):
     """
     import uuid
 
-    ml = populated_catalog
+    ml = empty_ml
     # Warm the cache so a stale wrapper would be returned without invalidation.
     ml.pathBuilder()
 
@@ -271,7 +276,7 @@ def test_pathbuilder_cache_invalidated_after_create_feature(populated_catalog):
     )
 
 
-def test_pathbuilder_cache_invalidated_after_create_asset(populated_catalog):
+def test_pathbuilder_cache_invalidated_after_create_asset(empty_ml):
     """create_asset must invalidate the warmed pathBuilder cache.
 
     Same property as create_feature, exercised through the simpler
@@ -280,7 +285,7 @@ def test_pathbuilder_cache_invalidated_after_create_asset(populated_catalog):
     """
     import uuid
 
-    ml = populated_catalog
+    ml = empty_ml
     ml.pathBuilder()  # warm
 
     asset_name = f"PbAsset{uuid.uuid4().hex[:6].upper()}"
@@ -293,14 +298,17 @@ def test_pathbuilder_cache_invalidated_after_create_asset(populated_catalog):
     )
 
 
-def test_pathbuilder_cache_invalidated_after_add_dataset_element_type(populated_catalog):
+def test_pathbuilder_cache_invalidated_after_add_dataset_element_type(empty_ml):
     """add_dataset_element_type must invalidate the warmed pathBuilder cache.
 
     The no-workspace branch neither refreshes nor (previously) invalidated;
     the unconditional clear after the in-place create_table covers both the
     workspace and no-workspace paths.
     """
-    ml = populated_catalog
+    ml = empty_ml
+    # A fresh catalog has no Dataset_Subject association yet, so the
+    # create path really runs (the demo catalog already has it).
+    assert not any("Dataset" in t and "Subject" in t for t in _pathbuilder_table_names(ml))
     ml.pathBuilder()  # warm
 
     ml.add_dataset_element_type("Subject")
@@ -364,11 +372,11 @@ def test_live_pathbuilder_cached_identity(live_ml):
 # ---------------------------------------------------------------------------
 
 
-def test_model_built_wrapper_writes_reach_catalog(populated_catalog):
+def test_model_built_wrapper_writes_reach_catalog(empty_ml):
     """An insert via the model-built pathBuilder lands a real row."""
     import uuid
 
-    ml = populated_catalog
+    ml = empty_ml
     vname = "WriteVocab" + uuid.uuid4().hex[:6].upper()
     ml.create_vocabulary(vname, "write-through test")
     term = "term_" + uuid.uuid4().hex[:6]
