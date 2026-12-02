@@ -19,8 +19,6 @@ destination (a freshly-created catalog), run ROWS_ONLY clone +
 catalog URLs were rewritten, and Hatrac on the destination now
 holds the bytes.
 
-Slow (multiple minutes each) and require ``DERIVA_HOST``. Select
-with ``-m integration``.
 """
 
 from __future__ import annotations
@@ -28,52 +26,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pytest
 from deriva.bag.traversal import AssetMode, FKTraversalPolicy
 
 from deriva_ml.catalog.clone_via_bag import clone_via_bag
 from deriva_ml.catalog.localize import LocalizeResult, localize_assets
-from deriva_ml.schema import create_ml_catalog
 
 if TYPE_CHECKING:
     from deriva.core import ErmrestCatalog
 
-    from deriva_ml import DerivaML
-    from deriva_ml.demo_catalog import DatasetDescription
-
-
-# ----------------------------------------------------------------------
-# Fixtures
-# ----------------------------------------------------------------------
-
-
-@pytest.fixture
-def dest_catalog_for_localize(
-    catalog_with_datasets: "tuple[DerivaML, DatasetDescription]",
-    catalog_host: str,
-) -> "ErmrestCatalog":
-    """Freshly-created destination catalog with the source's schema cloned in.
-
-    Identical to ``test_clone_via_bag_integration.py::dest_catalog``;
-    repeated here so this file is independently runnable. Uses
-    ``clone_catalog(copy_data=False)`` so every dynamically-built
-    table lands at the destination but no rows do — the
-    ``localize_assets`` test paths populate rows themselves via
-    ``clone_via_bag``.
-    """
-    source_ml, _ = catalog_with_datasets
-    dest = create_ml_catalog(catalog_host, project_name="localize-assets-dest")
-    try:
-        source_ml.catalog.clone_catalog(
-            dst_catalog=dest,
-            copy_data=False,
-            copy_annotations=True,
-            copy_policy=False,
-            truncate_after=False,
-        )
-        yield dest
-    finally:
-        dest.delete_ermrest_catalog(really=True)
+    from tests.integration.ground_states import CatalogLease
 
 
 # ----------------------------------------------------------------------
@@ -92,12 +53,10 @@ def _list_image_rows(catalog: "ErmrestCatalog", schema: str) -> list[dict]:
 # ----------------------------------------------------------------------
 
 
-@pytest.mark.integration
 def test_localize_assets_same_host_skips_all_as_already_local(
-    catalog_with_datasets: "tuple[DerivaML, DatasetDescription]",
-    dest_catalog_for_localize: "ErmrestCatalog",
+    demo_catalog_ro: CatalogLease,
+    dest_catalog: CatalogLease,
     tmp_path: Path,
-    catalog_host: str,
 ) -> None:
     """When source and destination share a hostname every asset is "already local".
 
@@ -121,7 +80,7 @@ def test_localize_assets_same_host_skips_all_as_already_local(
     ``docs/audits/2026-05-22-engineer-audit-catalog.md`` for the
     follow-up issue.
     """
-    source_ml, dataset_desc = catalog_with_datasets
+    source_ml, dataset_desc = demo_catalog_ro.ml, demo_catalog_ro.dataset_description
     root_rid = dataset_desc.dataset.dataset_rid
 
     # ROWS_ONLY clone leaves Image rows whose URLs reference the
@@ -129,8 +88,8 @@ def test_localize_assets_same_host_skips_all_as_already_local(
     clone_result = clone_via_bag(
         source_hostname=source_ml.catalog.deriva_server.server,
         source_catalog_id=str(source_ml.catalog.catalog_id),
-        dest_hostname=catalog_host,
-        dest_catalog_id=str(dest_catalog_for_localize.catalog_id),
+        dest_hostname=dest_catalog.hostname,
+        dest_catalog_id=dest_catalog.catalog_id,
         root_rid=root_rid,
         output_dir=tmp_path / "bag",
         policy=FKTraversalPolicy(asset_mode=AssetMode.ROWS_ONLY),
@@ -138,13 +97,13 @@ def test_localize_assets_same_host_skips_all_as_already_local(
     assert clone_result.load_report.total_rows_inserted > 0, "Clone produced no rows — test premise broken."
 
     schema = source_ml.default_schema
-    dest_image_rows = _list_image_rows(dest_catalog_for_localize, schema)
+    dest_image_rows = _list_image_rows(dest_catalog.ml.catalog, schema)
     assert dest_image_rows, "No Image rows in dest after clone — premise broken."
     image_rids = [r["RID"] for r in dest_image_rows]
     pre_urls = {r["RID"]: r["URL"] for r in dest_image_rows}
 
     result = localize_assets(
-        catalog=dest_catalog_for_localize,
+        catalog=dest_catalog.ml.catalog,
         asset_table="Image",
         asset_rids=image_rids,
         schema_name=schema,
@@ -168,7 +127,7 @@ def test_localize_assets_same_host_skips_all_as_already_local(
     )
 
     # Catalog rows untouched on the same-host path.
-    post_rows = _list_image_rows(dest_catalog_for_localize, schema)
+    post_rows = _list_image_rows(dest_catalog.ml.catalog, schema)
     post_urls = {r["RID"]: r["URL"] for r in post_rows}
     assert post_urls == pre_urls, (
         "Same-host short-circuit must not modify any URLs; the "
@@ -176,12 +135,10 @@ def test_localize_assets_same_host_skips_all_as_already_local(
     )
 
 
-@pytest.mark.integration
 def test_localize_assets_dry_run_makes_no_changes(
-    catalog_with_datasets: "tuple[DerivaML, DatasetDescription]",
-    dest_catalog_for_localize: "ErmrestCatalog",
+    demo_catalog_ro: CatalogLease,
+    dest_catalog: CatalogLease,
     tmp_path: Path,
-    catalog_host: str,
 ) -> None:
     """``dry_run=True`` reports what would be done without changing anything.
 
@@ -190,26 +147,26 @@ def test_localize_assets_dry_run_makes_no_changes(
     no provenance annotation is written. Important because dry-run
     is the rehearsal mode operators use before committing.
     """
-    source_ml, dataset_desc = catalog_with_datasets
+    source_ml, dataset_desc = demo_catalog_ro.ml, demo_catalog_ro.dataset_description
     root_rid = dataset_desc.dataset.dataset_rid
 
     clone_via_bag(
         source_hostname=source_ml.catalog.deriva_server.server,
         source_catalog_id=str(source_ml.catalog.catalog_id),
-        dest_hostname=catalog_host,
-        dest_catalog_id=str(dest_catalog_for_localize.catalog_id),
+        dest_hostname=dest_catalog.hostname,
+        dest_catalog_id=dest_catalog.catalog_id,
         root_rid=root_rid,
         output_dir=tmp_path / "bag",
         policy=FKTraversalPolicy(asset_mode=AssetMode.ROWS_ONLY),
     )
 
     schema = source_ml.default_schema
-    pre_rows = _list_image_rows(dest_catalog_for_localize, schema)
+    pre_rows = _list_image_rows(dest_catalog.ml.catalog, schema)
     image_rids = [r["RID"] for r in pre_rows]
     pre_urls = {r["RID"]: r["URL"] for r in pre_rows}
 
     result = localize_assets(
-        catalog=dest_catalog_for_localize,
+        catalog=dest_catalog.ml.catalog,
         asset_table="Image",
         asset_rids=image_rids,
         schema_name=schema,
@@ -222,7 +179,7 @@ def test_localize_assets_dry_run_makes_no_changes(
 
     # But the URLs are unchanged. ``dry_run=True`` must not call
     # ``table.update(...)`` on the destination.
-    post_rows = _list_image_rows(dest_catalog_for_localize, schema)
+    post_rows = _list_image_rows(dest_catalog.ml.catalog, schema)
     post_urls = {r["RID"]: r["URL"] for r in post_rows}
     assert post_urls == pre_urls, (
         "dry_run=True must not modify the catalog. Found URL "
@@ -230,12 +187,10 @@ def test_localize_assets_dry_run_makes_no_changes(
     )
 
 
-@pytest.mark.integration
 def test_localize_assets_unknown_rid_marks_skipped(
-    catalog_with_datasets: "tuple[DerivaML, DatasetDescription]",
-    dest_catalog_for_localize: "ErmrestCatalog",
+    demo_catalog_ro: CatalogLease,
+    dest_catalog: CatalogLease,
     tmp_path: Path,
-    catalog_host: str,
 ) -> None:
     """Passing a RID that doesn't exist in the table is skipped, not failed.
 
@@ -247,17 +202,17 @@ def test_localize_assets_unknown_rid_marks_skipped(
     or vice versa.
     """
     # Skip the clone step entirely — we just need the table to exist
-    # on the dest. ``dest_catalog_for_localize`` already cloned the
+    # on the dest. ``dest_catalog`` already cloned the
     # schema without data; an empty Image table is enough.
-    schema = catalog_with_datasets[0].default_schema
+    schema = demo_catalog_ro.ml.default_schema
     fake_rid = "ZZZ-DOESNOTEXIST-ZZZ"
 
     result = localize_assets(
-        catalog=dest_catalog_for_localize,
+        catalog=dest_catalog.ml.catalog,
         asset_table="Image",
         asset_rids=[fake_rid],
         schema_name=schema,
-        source_hostname=catalog_with_datasets[0].catalog.deriva_server.server,
+        source_hostname=demo_catalog_ro.ml.catalog.deriva_server.server,
     )
 
     assert isinstance(result, LocalizeResult)
