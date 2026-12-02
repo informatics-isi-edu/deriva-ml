@@ -12,15 +12,7 @@ literals and generated RIDs.
 
 from __future__ import annotations
 
-
-def _rid(n: int, prefix: str = "1") -> str:
-    """Generate a deterministic, catalog-shaped RID for a test.
-
-    Mirrors the ``_rid`` helper in ``test_lineage_goldens.py`` — RIDs
-    are opaque and must never be hand-written literals (see repo
-    CLAUDE.md "RIDs are opaque: equality only").
-    """
-    return f"{prefix}-{n:04X}"
+from tests.helpers.rids import rid as _rid
 
 
 def test_enums_are_strenums_with_string_equality():

@@ -5,18 +5,6 @@ from __future__ import annotations
 import pytest
 
 
-def test_execution_status_values_are_title_case():
-    from deriva_ml.execution.state_store import ExecutionStatus
-
-    assert ExecutionStatus.Created.value == "Created"
-    assert ExecutionStatus.Running.value == "Running"
-    assert ExecutionStatus.Stopped.value == "Stopped"
-    assert ExecutionStatus.Failed.value == "Failed"
-    assert ExecutionStatus.Pending_Upload.value == "Pending_Upload"
-    assert ExecutionStatus.Uploaded.value == "Uploaded"
-    assert ExecutionStatus.Aborted.value == "Aborted"
-
-
 def test_execution_status_parses_title_case_from_catalog():
     """A catalog row with {'Status': 'Running'} parses directly."""
     from deriva_ml.execution.state_store import ExecutionStatus

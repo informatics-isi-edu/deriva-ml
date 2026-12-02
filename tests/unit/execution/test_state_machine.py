@@ -10,6 +10,12 @@ from deriva_ml.execution.state_machine import (
     validate_transition,
 )
 from deriva_ml.execution.state_store import ExecutionStatus
+from tests.helpers.rids import rid as _rid
+
+_EXE_A = _rid(1)
+_EXE_CRASH = _rid(2)
+_EXE_NEW = _rid(3)
+_WFL_1 = _rid(4, prefix="3")
 
 
 def test_allowed_transitions_cover_all_happy_paths():
@@ -97,13 +103,13 @@ def test_transition_writes_sqlite(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Created,
         mode=ConnectionMode.offline,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
@@ -112,14 +118,14 @@ def test_transition_writes_sqlite(tmp_path):
     transition(
         store=store,
         catalog=None,  # offline → skip catalog sync
-        execution_rid="EXE-A",
+        execution_rid=_EXE_A,
         current=ExecutionStatus.Created,
         target=ExecutionStatus.Running,
         mode=ConnectionMode.offline,
         extra_fields={"start_time": now},
     )
 
-    row = store.get_execution("EXE-A")
+    row = store.get_execution(_EXE_A)
     assert row["status"] == "Running"
     assert row["start_time"] is not None
     # Offline transitions always set sync_pending=True.
@@ -145,13 +151,13 @@ def test_transition_rejects_invalid(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Uploaded,
         mode=ConnectionMode.offline,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
@@ -160,7 +166,7 @@ def test_transition_rejects_invalid(tmp_path):
         transition(
             store=store,
             catalog=None,
-            execution_rid="EXE-A",
+            execution_rid=_EXE_A,
             current=ExecutionStatus.Uploaded,
             target=ExecutionStatus.Running,
             mode=ConnectionMode.offline,
@@ -188,13 +194,13 @@ def test_transition_running_to_pending_upload_on_crash_recovery(tmp_path):
     # Created → Running transition that the crashed process completed
     # before dying).
     store.insert_execution(
-        rid="EXE-CRASH",
+        rid=_EXE_CRASH,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Running,
         mode=ConnectionMode.offline,
-        working_dir_rel="execution/EXE-CRASH",
+        working_dir_rel=f"execution/{_EXE_CRASH}",
         created_at=now,
         last_activity=now,
     )
@@ -202,13 +208,13 @@ def test_transition_running_to_pending_upload_on_crash_recovery(tmp_path):
     transition(
         store=store,
         catalog=None,
-        execution_rid="EXE-CRASH",
+        execution_rid=_EXE_CRASH,
         current=ExecutionStatus.Running,
         target=ExecutionStatus.Pending_Upload,
         mode=ConnectionMode.offline,
     )
 
-    row = store.get_execution("EXE-CRASH")
+    row = store.get_execution(_EXE_CRASH)
     assert row["status"] == "Pending_Upload"
     assert row["sync_pending"] is True
 
@@ -291,13 +297,13 @@ def test_online_transition_syncs_catalog(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Created,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
@@ -306,14 +312,14 @@ def test_online_transition_syncs_catalog(tmp_path):
     transition(
         store=store,
         catalog=cat,
-        execution_rid="EXE-A",
+        execution_rid=_EXE_A,
         current=ExecutionStatus.Created,
         target=ExecutionStatus.Running,
         mode=ConnectionMode.online,
         extra_fields={"start_time": now},
     )
 
-    row = store.get_execution("EXE-A")
+    row = store.get_execution(_EXE_A)
     assert row["status"] == "Running"
     # Online: sync succeeded, no pending flag.
     assert row["sync_pending"] is False
@@ -321,7 +327,7 @@ def test_online_transition_syncs_catalog(tmp_path):
     assert len(cat.put_calls) == 1
     body = cat.put_calls[0]["json"]
     assert isinstance(body, list) and len(body) == 1
-    assert body[0]["RID"] == "EXE-A"
+    assert body[0]["RID"] == _EXE_A
     assert body[0]["Status"] == "Running"
 
 
@@ -341,13 +347,13 @@ def test_online_transition_soft_fails_on_catalog_error(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Created,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
@@ -358,13 +364,13 @@ def test_online_transition_soft_fails_on_catalog_error(tmp_path):
     transition(
         store=store,
         catalog=cat,
-        execution_rid="EXE-A",
+        execution_rid=_EXE_A,
         current=ExecutionStatus.Created,
         target=ExecutionStatus.Running,
         mode=ConnectionMode.online,
     )
 
-    row = store.get_execution("EXE-A")
+    row = store.get_execution(_EXE_A)
     assert row["status"] == "Running"
     assert row["sync_pending"] is True
 
@@ -385,13 +391,13 @@ def test_flush_pending_sync_pushes_catalog(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Created,
         mode=ConnectionMode.offline,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
@@ -399,18 +405,18 @@ def test_flush_pending_sync_pushes_catalog(tmp_path):
     transition(
         store=store,
         catalog=None,
-        execution_rid="EXE-A",
+        execution_rid=_EXE_A,
         current=ExecutionStatus.Created,
         target=ExecutionStatus.Running,
         mode=ConnectionMode.offline,
     )
-    assert store.get_execution("EXE-A")["sync_pending"] is True
+    assert store.get_execution(_EXE_A)["sync_pending"] is True
 
     # Now flush it against a live (mock) catalog.
     cat = _MockCatalog()
-    flush_pending_sync(store=store, catalog=cat, execution_rid="EXE-A")
+    flush_pending_sync(store=store, catalog=cat, execution_rid=_EXE_A)
 
-    assert store.get_execution("EXE-A")["sync_pending"] is False
+    assert store.get_execution(_EXE_A)["sync_pending"] is False
     assert len(cat.put_calls) == 1
 
 
@@ -430,20 +436,20 @@ def test_flush_pending_sync_noop_when_not_pending(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Stopped,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
     )
 
     cat = _MockCatalog()
-    flush_pending_sync(store=store, catalog=cat, execution_rid="EXE-A")
+    flush_pending_sync(store=store, catalog=cat, execution_rid=_EXE_A)
     assert len(cat.put_calls) == 0
 
 
@@ -553,22 +559,22 @@ def test_reconcile_no_disagreement(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Stopped,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
     )
 
-    cat = _MockCatalogWithGet(get_row={"RID": "EXE-A", "Status": "Stopped"})
-    reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
+    cat = _MockCatalogWithGet(get_row={"RID": _EXE_A, "Status": "Stopped"})
+    reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
     # Unchanged.
-    assert store.get_execution("EXE-A")["status"] == "Stopped"
+    assert store.get_execution(_EXE_A)["status"] == "Stopped"
 
 
 def test_reconcile_catalog_says_aborted(tmp_path):
@@ -588,21 +594,21 @@ def test_reconcile_catalog_says_aborted(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Running,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
     )
 
-    cat = _MockCatalogWithGet(get_row={"RID": "EXE-A", "Status": "Aborted"})
-    reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
-    assert store.get_execution("EXE-A")["status"] == "Aborted"
+    cat = _MockCatalogWithGet(get_row={"RID": _EXE_A, "Status": "Aborted"})
+    reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
+    assert store.get_execution(_EXE_A)["status"] == "Aborted"
 
 
 def test_reconcile_catalog_says_uploaded(tmp_path):
@@ -622,21 +628,21 @@ def test_reconcile_catalog_says_uploaded(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Pending_Upload,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
     )
 
-    cat = _MockCatalogWithGet(get_row={"RID": "EXE-A", "Status": "Uploaded"})
-    reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
-    assert store.get_execution("EXE-A")["status"] == "Uploaded"
+    cat = _MockCatalogWithGet(get_row={"RID": _EXE_A, "Status": "Uploaded"})
+    reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
+    assert store.get_execution(_EXE_A)["status"] == "Uploaded"
 
 
 def test_reconcile_sqlite_stopped_catalog_running(tmp_path):
@@ -656,23 +662,23 @@ def test_reconcile_sqlite_stopped_catalog_running(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Stopped,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
     )
 
-    cat = _MockCatalogWithGet(get_row={"RID": "EXE-A", "Status": "Running"})
-    reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
+    cat = _MockCatalogWithGet(get_row={"RID": _EXE_A, "Status": "Running"})
+    reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
     # SQLite unchanged; sync_pending set so next flush pushes.
-    assert store.get_execution("EXE-A")["status"] == "Stopped"
-    assert store.get_execution("EXE-A")["sync_pending"] is True
+    assert store.get_execution(_EXE_A)["status"] == "Stopped"
+    assert store.get_execution(_EXE_A)["sync_pending"] is True
 
 
 def test_reconcile_catalog_missing_raises(tmp_path):
@@ -693,20 +699,20 @@ def test_reconcile_catalog_missing_raises(tmp_path):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Stopped,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
     )
 
     cat = _MockCatalogWithGet(get_row=None)
     with pytest.raises(DerivaMLStateInconsistency):
-        reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
+        reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
 
 
 def test_reconcile_catalog_error_logs_and_returns(tmp_path, caplog):
@@ -726,13 +732,13 @@ def test_reconcile_catalog_error_logs_and_returns(tmp_path, caplog):
     store.ensure_schema()
     now = datetime.now(timezone.utc)
     store.insert_execution(
-        rid="EXE-A",
+        rid=_EXE_A,
         workflow_rid=None,
         description=None,
         config_json="{}",
         status=ExecutionStatus.Stopped,
         mode=ConnectionMode.online,
-        working_dir_rel="execution/EXE-A",
+        working_dir_rel=f"execution/{_EXE_A}",
         created_at=now,
         last_activity=now,
         sync_pending=False,
@@ -742,16 +748,16 @@ def test_reconcile_catalog_error_logs_and_returns(tmp_path, caplog):
     import logging
 
     with caplog.at_level(logging.WARNING):
-        reconcile_with_catalog(store=store, catalog=cat, execution_rid="EXE-A")
+        reconcile_with_catalog(store=store, catalog=cat, execution_rid=_EXE_A)
     # SQLite unchanged.
-    assert store.get_execution("EXE-A")["status"] == "Stopped"
+    assert store.get_execution(_EXE_A)["status"] == "Stopped"
     assert any("reconcile" in r.message.lower() for r in caplog.records)
 
 
 class _MockCatalogWithInsert(_MockCatalog):
     """Mock that records POSTs to Execution and returns a fake RID."""
 
-    def __init__(self, *, assigned_rid: str = "EXE-NEW", **kw):
+    def __init__(self, *, assigned_rid: str = _EXE_NEW, **kw):
         super().__init__(**kw)
         self.assigned_rid = assigned_rid
         self.post_calls: list[dict] = []
@@ -774,16 +780,16 @@ class _MockCatalogWithInsert(_MockCatalog):
 def test_create_catalog_execution_posts_and_returns_rid():
     from deriva_ml.execution.state_machine import create_catalog_execution
 
-    cat = _MockCatalogWithInsert(assigned_rid="EXE-NEW")
+    cat = _MockCatalogWithInsert(assigned_rid=_EXE_NEW)
     rid = create_catalog_execution(
         catalog=cat,
-        workflow_rid="WFL-1",
+        workflow_rid=_WFL_1,
         description="a test run",
     )
-    assert rid == "EXE-NEW"
+    assert rid == _EXE_NEW
     assert len(cat.post_calls) == 1
     body = cat.post_calls[0]["json"]
-    assert body[0]["Workflow"] == "WFL-1"
+    assert body[0]["Workflow"] == _WFL_1
     assert body[0]["Description"] == "a test run"
 
 

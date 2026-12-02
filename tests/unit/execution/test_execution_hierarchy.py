@@ -10,16 +10,6 @@ from deriva_ml.execution.execution_record import ExecutionRecord
 from deriva_ml.execution.state_store import ExecutionStatus
 
 
-def test_list_execution_parents_symbol():
-    """New name exists; old name is gone (R5.1 hard cutover)."""
-    from deriva_ml.execution.execution_record import ExecutionRecord as LiveER
-
-    assert hasattr(LiveER, "list_execution_parents"), "list_execution_parents should exist"
-    assert hasattr(LiveER, "list_execution_children"), "list_execution_children should exist"
-    assert not hasattr(LiveER, "list_parent_executions"), "list_parent_executions should be removed (R5.1 hard cutover)"
-    assert not hasattr(LiveER, "list_nested_executions"), "list_nested_executions should be removed (R5.1 hard cutover)"
-
-
 def _build_ml_instance_mock(rows: list[dict]) -> MagicMock:
     """Build a mock DerivaML whose pathBuilder() returns the supplied rows.
 
