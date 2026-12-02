@@ -13,7 +13,7 @@ search path, so ``get_table_as_dict("ERMrest_Client")`` cannot reach it —
 
 
 class TestUserList:
-    def test_user_list_contract(self, test_ml):
+    def test_user_list_contract(self, empty_ml):
         """user_list() returns a list of {'ID', 'Full_Name'} dicts.
 
         Asserts the shape/contract rather than specific user content, since
@@ -21,7 +21,7 @@ class TestUserList:
         auto-populates this table with at least the catalog's creator, so the
         list is expected to be non-empty against a real catalog.
         """
-        users = test_ml.user_list()
+        users = empty_ml.user_list()
 
         assert isinstance(users, list)
         # ERMrest_Client always holds at least the creating client.
@@ -29,7 +29,7 @@ class TestUserList:
         for user in users:
             assert set(user.keys()) == {"ID", "Full_Name"}
 
-    def test_user_list_method_exists(self, test_ml):
+    def test_user_list_method_exists(self, empty_ml):
         """Guard against re-deletion: the public method must be present."""
-        assert hasattr(test_ml, "user_list")
-        assert callable(test_ml.user_list)
+        assert hasattr(empty_ml, "user_list")
+        assert callable(empty_ml.user_list)

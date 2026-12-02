@@ -9,42 +9,21 @@ the standard Chaise asset annotations -- plus ``additional_columns``
 for domain extensions. Validation-by-construction: a table created
 this way always satisfies ``model.is_asset``.
 
-Unit shape test (no catalog) lives alongside the integration tests so
-the deriva-py ``AssetTableDef`` contract this method relies on is
-pinned where the method is tested.
+The server-free ``AssetTableDef`` shape tests are in
+``tests/unit/core/test_asset_table.py``.
 """
 
 import pytest
 
 from deriva_ml import DerivaMLException
-from deriva_ml.core.definitions import AssetTableDef, BuiltinTypes, ColumnDefinition
-
-
-class TestAssetTableDefShape:
-    """Unit: the AssetTableDef contract create_asset_table relies on."""
-
-    def test_hatrac_columns_auto_generated(self):
-        """AssetTableDef.to_dict() carries the 5 standard hatrac columns."""
-        d = AssetTableDef(schema_name="s", name="Widget_File").to_dict()
-        names = [c["name"] for c in d["column_definitions"]]
-        for required in ("URL", "Filename", "Length", "MD5", "Description"):
-            assert required in names, f"missing standard column {required}"
-
-    def test_additional_columns_extend_shape(self):
-        """columns= extends, not replaces, the standard hatrac shape."""
-        extra = ColumnDefinition(name="Frame_Count", type=BuiltinTypes.int4)
-        d = AssetTableDef(schema_name="s", name="Widget_File", columns=[extra]).to_dict()
-        names = [c["name"] for c in d["column_definitions"]]
-        assert "Frame_Count" in names
-        for required in ("URL", "Filename", "Length", "MD5", "Description"):
-            assert required in names
+from deriva_ml.core.definitions import BuiltinTypes, ColumnDefinition
 
 
 class TestCreateAssetTable:
     """Integration: DerivaML.create_asset_table against the test catalog."""
 
-    def test_create_asset_table_full_shape(self, test_ml):
-        ml = test_ml
+    def test_create_asset_table_full_shape(self, empty_ml):
+        ml = empty_ml
         table = ml.create_asset_table(
             "Scan_File",
             additional_columns=[
@@ -65,14 +44,14 @@ class TestCreateAssetTable:
         assert ml.model.is_association(assoc_exec, max_arity=3, pure=False)
         assert "Asset_Role" in [c.name for c in assoc_exec.columns]
 
-    def test_create_asset_table_duplicate_raises(self, test_ml):
-        ml = test_ml
+    def test_create_asset_table_duplicate_raises(self, empty_ml):
+        ml = empty_ml
         ml.create_asset_table("Dup_File", update_navbar=False)
         with pytest.raises(DerivaMLException):
             ml.create_asset_table("Dup_File", update_navbar=False)
 
-    def test_create_asset_table_no_hatrac(self, test_ml):
+    def test_create_asset_table_no_hatrac(self, empty_ml):
         """use_hatrac=False still yields a valid asset table (plain URL column)."""
-        ml = test_ml
+        ml = empty_ml
         ml.create_asset_table("Plain_File", use_hatrac=False, update_navbar=False)
         assert ml.model.is_asset("Plain_File")
