@@ -31,17 +31,17 @@ from deriva_ml.execution.execution import ExecutionConfiguration
 class TestDenormalize:
     """Test suite for the _denormalize method in DatasetBag."""
 
-    def test_denormalize_single_table(self, dataset_test, tmp_path):
+    def test_denormalize_single_table(self, demo_catalog_ro, tmp_path):
         """Test denormalization with a single table included.
 
         This verifies that denormalizing with just one table returns the
         expected columns and rows for that table.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -56,18 +56,18 @@ class TestDenormalize:
         assert "Subject.RID" in df.columns
         assert "Subject.Name" in df.columns
 
-    def test_denormalize_multiple_tables(self, dataset_test, tmp_path):
+    def test_denormalize_multiple_tables(self, demo_catalog_ro, tmp_path):
         """Test denormalization with multiple tables included.
 
         This verifies that denormalizing with multiple tables correctly
         joins them based on FK relationships. Observation is included
         to disambiguate the Image→Subject path.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -83,7 +83,7 @@ class TestDenormalize:
         assert len(subject_columns) > 0, "Expected Subject columns in denormalized result"
         assert len(image_columns) > 0, "Expected Image columns in denormalized result"
 
-    def test_denormalize_row_per_grain_no_cartesian(self, dataset_test, tmp_path):
+    def test_denormalize_row_per_grain_no_cartesian(self, demo_catalog_ro, tmp_path):
         """A multi-element wide table is ``row_per``-grained — one row per
         ``row_per`` instance, upstream columns hoisted, never a cartesian.
 
@@ -100,7 +100,7 @@ class TestDenormalize:
         via ``Image.Observation``), so the result is exactly the FK-reachable
         Image set, each Image paired with ITS OWN Observation.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -138,17 +138,17 @@ class TestDenormalize:
         mispaired = df[(df[c_img_obs].notna()) & (df[c_obs_rid].notna()) & (df[c_img_obs] != df[c_obs_rid])]
         assert len(mispaired) == 0, f"{len(mispaired)} rows pair an Image with a foreign Observation (cartesian)"
 
-    def test_denormalize_as_dict(self, dataset_test, tmp_path):
+    def test_denormalize_as_dict(self, demo_catalog_ro, tmp_path):
         """Test denormalize_as_dict returns proper dictionary generator.
 
         This verifies that the denormalize_as_dict method returns a generator
         that yields dictionaries with properly labeled column names.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -163,17 +163,17 @@ class TestDenormalize:
         assert "Subject.RID" in first_row
         assert "Subject.Name" in first_row
 
-    def test_denormalize_column_labeling(self, dataset_test, tmp_path):
+    def test_denormalize_column_labeling(self, demo_catalog_ro, tmp_path):
         """Test that denormalized columns are properly labeled with table name prefixes.
 
         The _denormalize method should label columns as "TableName.ColumnName" to
         avoid ambiguity when multiple tables are joined.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -186,17 +186,17 @@ class TestDenormalize:
             table_name, col_name = col.split(".", 1)
             assert table_name in ["Subject", "Image", "Observation"], f"Unexpected table prefix: {table_name}"
 
-    def test_denormalize_with_nested_dataset(self, dataset_test, tmp_path):
+    def test_denormalize_with_nested_dataset(self, demo_catalog_ro, tmp_path):
         """Test denormalization includes data from nested datasets.
 
         When a dataset has nested datasets, denormalization should include
         data from all nested datasets in the result.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -214,17 +214,17 @@ class TestDenormalize:
         all_subjects = all_members.get("Subject", [])
         assert len(df) == len(all_subjects), "Denormalized results should include nested dataset data"
 
-    def test_denormalize_nested_dataset_bag(self, dataset_test, tmp_path):
+    def test_denormalize_nested_dataset_bag(self, demo_catalog_ro, tmp_path):
         """Test denormalization on a nested dataset bag.
 
         When we get a DatasetBag for a nested dataset, denormalization should
         only include data relevant to that specific nested dataset.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -241,17 +241,17 @@ class TestDenormalize:
         assert isinstance(df, pd.DataFrame)
         # The nested dataset should have its own subset of images
 
-    def test_denormalize_excludes_system_columns(self, dataset_test, tmp_path):
+    def test_denormalize_excludes_system_columns(self, demo_catalog_ro, tmp_path):
         """Test that denormalization excludes system metadata columns.
 
         System columns like RCT, RMT, RCB, RMB should typically be excluded
         from the denormalized result to reduce clutter.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -263,17 +263,17 @@ class TestDenormalize:
             matching_cols = [c for c in df.columns if c.endswith(f".{sys_col}")]
             assert len(matching_cols) == 0, f"System column {sys_col} should be excluded"
 
-    def test_denormalize_excludes_association_tables(self, dataset_test, tmp_path):
+    def test_denormalize_excludes_association_tables(self, demo_catalog_ro, tmp_path):
         """Test that association table columns are not included in denormalized output.
 
         Association tables (pure join tables) should be traversed for joining
         but their columns should not appear in the final denormalized result.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -291,17 +291,17 @@ class TestDenormalize:
 class TestDenormalizeSchemaGraph:
     """Test the schema graph walking behavior of _denormalize."""
 
-    def test_schema_path_discovery(self, dataset_test, tmp_path):
+    def test_schema_path_discovery(self, demo_catalog_ro, tmp_path):
         """Test that schema paths are correctly discovered for denormalization.
 
         The _denormalize method should find all paths from Dataset to the
         requested tables through the FK relationship graph.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -315,17 +315,17 @@ class TestDenormalizeSchemaGraph:
         for path in paths:
             assert path[0].name == "Dataset", "All paths should start from Dataset table"
 
-    def test_schema_path_exclude_tables(self, dataset_test, tmp_path):
+    def test_schema_path_exclude_tables(self, demo_catalog_ro, tmp_path):
         """Test that exclude_tables prunes branches from FK graph traversal.
 
         When exclude_tables is provided, _schema_to_paths should skip those tables
         and all paths that would pass through them.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -350,16 +350,16 @@ class TestDenormalizeSchemaGraph:
         # Excluded paths should be a subset of all paths (fewer or equal)
         assert len(excluded_paths) <= len(all_paths), "Excluding tables should not produce more paths"
 
-    def test_prepare_wide_table_validation(self, dataset_test, tmp_path):
+    def test_prepare_wide_table_validation(self, demo_catalog_ro, tmp_path):
         """Test that _prepare_wide_table validates table existence.
 
         The method should raise an exception when given invalid table names.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -369,17 +369,17 @@ class TestDenormalizeSchemaGraph:
         with pytest.raises(DerivaMLException):
             bag.get_denormalized_as_dataframe(include_tables=["NonExistentTable"])
 
-    def test_join_order_topological_sort(self, dataset_test, tmp_path):
+    def test_join_order_topological_sort(self, demo_catalog_ro, tmp_path):
         """Test that joins are ordered correctly via topological sort.
 
         The _prepare_wide_table method uses TopologicalSorter to determine
         the correct order for joining tables.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -404,17 +404,17 @@ class TestDenormalizeSchemaGraph:
 class TestDenormalizeOrmRelationships:
     """Test ORM relationship handling in _denormalize."""
 
-    def test_find_relationship_attr(self, dataset_test, tmp_path):
+    def test_find_relationship_attr(self, demo_catalog_ro, tmp_path):
         """Test that _find_relationship_attr correctly locates ORM relationships.
 
         This method is used to find the SQLAlchemy relationship attribute
         that connects two tables.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -426,17 +426,17 @@ class TestDenormalizeOrmRelationships:
         rel_attr = bag._find_relationship_attr(image_class, subject_class)
         assert rel_attr is not None, "Should find relationship from Image to Subject"
 
-    def test_cross_schema_relationships(self, dataset_test, tmp_path):
+    def test_cross_schema_relationships(self, demo_catalog_ro, tmp_path):
         """Test that relationships across schemas (domain <-> ml) work correctly.
 
         Since each schema is stored in a separate SQLite database, cross-schema
         relationships need special handling via ORM relationships.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -451,7 +451,7 @@ class TestDenormalizeOrmRelationships:
         # The model should be able to traverse relationships between schemas
         # through the association tables
 
-    def test_many_to_one_preference(self, dataset_test, tmp_path):
+    def test_many_to_one_preference(self, demo_catalog_ro, tmp_path):
         """Test that MANYTOONE relationships are preferred when multiple paths exist.
 
         When multiple relationships exist between tables, _find_relationship_attr
@@ -459,11 +459,11 @@ class TestDenormalizeOrmRelationships:
         """
         from sqlalchemy import inspect as sa_inspect
 
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -488,17 +488,17 @@ class TestDenormalizeOrmRelationships:
 class TestDenormalizeDataIntegrity:
     """Test data integrity in denormalized results."""
 
-    def test_row_count_consistency(self, dataset_test, tmp_path):
+    def test_row_count_consistency(self, demo_catalog_ro, tmp_path):
         """Test that denormalized row counts match expected data.
 
         The number of rows in the denormalized result should be consistent
         with the underlying data relationships (list_dataset_members).
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -512,17 +512,17 @@ class TestDenormalizeDataIntegrity:
         # Row counts should match - denormalize uses list_dataset_members internally
         assert len(df) == len(subjects_from_members), "Denormalized row count should match dataset members"
 
-    def test_data_value_preservation(self, dataset_test, tmp_path):
+    def test_data_value_preservation(self, demo_catalog_ro, tmp_path):
         """Test that data values are preserved correctly during denormalization.
 
         The values in the denormalized result should exactly match the
         values from list_dataset_members.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -541,18 +541,18 @@ class TestDenormalizeDataIntegrity:
         assert member_rids == denorm_rids, "RIDs should be preserved"
         assert member_names == denorm_names, "Names should be preserved"
 
-    def test_joined_data_relationships(self, dataset_test, tmp_path):
+    def test_joined_data_relationships(self, demo_catalog_ro, tmp_path):
         """Test that joined data maintains correct relationships.
 
         When multiple tables are denormalized, the joined rows should
         maintain the correct FK relationships via the multi-hop chain
         Image → Observation → Subject.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -581,13 +581,13 @@ class TestDenormalizeDataIntegrity:
 class TestDenormalizeEdgeCases:
     """Test edge cases and error handling in _denormalize."""
 
-    def test_empty_include_tables_raises_error(self, dataset_test, tmp_path):
+    def test_empty_include_tables_raises_error(self, demo_catalog_ro, tmp_path):
         """Test that empty include_tables list is handled appropriately."""
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -601,17 +601,17 @@ class TestDenormalizeEdgeCases:
             # Error is also acceptable behavior
             pass
 
-    def test_single_row_dataset(self, dataset_test, tmp_path):
+    def test_single_row_dataset(self, demo_catalog_ro, tmp_path):
         """Test denormalization works with minimal data.
 
         This test verifies that denormalization works correctly on nested datasets
         that may have smaller amounts of data.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
 
         # Download bag once for this test
@@ -631,17 +631,17 @@ class TestDenormalizeEdgeCases:
         # It's okay if no nested datasets have subjects - the test passes
         # as long as the denormalization logic works when there are subjects
 
-    def test_table_in_ml_schema(self, dataset_test, tmp_path):
+    def test_table_in_ml_schema(self, demo_catalog_ro, tmp_path):
         """Test denormalization with tables from the ML schema.
 
         Tables like Dataset_Version are in the ML schema and should be
         handled correctly even though they're in a different database.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
+        hostname = demo_catalog_ro.hostname
+        catalog_id = demo_catalog_ro.catalog_id
         ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
 
         # Download bag once for this test
@@ -662,14 +662,14 @@ class TestDenormalizeEdgeCases:
 class TestDuplicateAssociationTables:
     """Test denormalization when multiple association tables connect Dataset to the same element."""
 
-    def test_denormalize_with_duplicate_association_tables(self, dataset_test):
+    def test_denormalize_with_duplicate_association_tables(self, demo_catalog_ro):
         """Denormalize should work when schema has two association tables linking Dataset to Image.
 
         Regression test for eye-ai bug where Image_Dataset and Dataset_Image both exist.
         Only one has data; the other is empty. Merging both into the join path causes
         INNER JOIN to return 0 rows.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -680,18 +680,18 @@ class TestDuplicateAssociationTables:
             "duplicate association table likely caused empty INNER JOIN"
         )
 
-    def test_denormalize_dict_with_duplicate_association_tables(self, dataset_test):
+    def test_denormalize_dict_with_duplicate_association_tables(self, demo_catalog_ro):
         """denormalize_as_dict should also work with duplicate association tables."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
         rows = list(bag.get_denormalized_as_dict(["Image"]))
         assert len(rows) > 0
 
-    def test_catalog_denormalize_with_duplicate_association(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_with_duplicate_association(self, demo_catalog_ro, tmp_path):
         """Catalog-side denormalize should also handle duplicate association tables."""
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
 
         # Test denormalizing with just the Image table
@@ -709,13 +709,13 @@ class TestCatalogDenormalize:
     as opposed to querying a downloaded bag using SQLAlchemy.
     """
 
-    def test_catalog_denormalize_single_table(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_single_table(self, demo_catalog_ro, tmp_path):
         """Test catalog-based denormalization with a single table.
 
         This verifies that denormalizing with just one table returns the
         expected columns and rows for that table directly from the catalog.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
 
@@ -730,13 +730,13 @@ class TestCatalogDenormalize:
         assert "Subject.RID" in df.columns, "Expected Subject.RID column"
         assert "Subject.Name" in df.columns, "Expected Subject_Name column"
 
-    def test_catalog_denormalize_multiple_tables(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_multiple_tables(self, demo_catalog_ro, tmp_path):
         """Test catalog-based denormalization with multiple tables.
 
         This verifies that denormalizing with multiple tables correctly
         joins them based on FK relationships when querying the catalog.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
 
@@ -752,13 +752,13 @@ class TestCatalogDenormalize:
         assert len(subject_columns) > 0, "Expected Subject columns in denormalized result"
         assert len(image_columns) > 0, "Expected Image columns in denormalized result"
 
-    def test_catalog_denormalize_as_dict(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_as_dict(self, demo_catalog_ro, tmp_path):
         """Test catalog denormalize_as_dict returns proper dictionary generator.
 
         This verifies that the denormalize_as_dict method returns a generator
         that yields dictionaries with properly labeled column names.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
 
@@ -774,12 +774,12 @@ class TestCatalogDenormalize:
         subject_keys = [k for k in first_row.keys() if k.startswith("Subject.")]
         assert len(subject_keys) > 0, "Expected Subject. prefixed keys"
 
-    def test_catalog_denormalize_empty_result(self, test_ml, tmp_path):
+    def test_catalog_denormalize_empty_result(self, empty_ml, tmp_path):
         """Test catalog denormalization handles empty datasets gracefully.
 
         An empty dataset should return an empty DataFrame without errors.
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.add_term("Workflow_Type", "Manual Workflow", description="A manual workflow")
 
         # Create a workflow and execution for dataset creation
@@ -805,13 +805,13 @@ class TestCatalogDenormalize:
         assert isinstance(df, pd.DataFrame)
         # May be empty or have zero rows
 
-    def test_catalog_and_bag_denormalize_consistency(self, catalog_with_datasets, tmp_path):
+    def test_catalog_and_bag_denormalize_consistency(self, demo_catalog_ro, tmp_path):
         """Test that catalog and bag denormalization produce consistent results.
 
         Both implementations should return the same data, just with slightly
         different column naming conventions (underscore vs dot separator).
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
         current_version = dataset.current_version
@@ -835,7 +835,7 @@ class TestCatalogDenormalize:
         assert len(catalog_subject_cols) > 0, "Expected Subject columns in catalog result"
         assert len(bag_subject_cols) > 0, "Expected Subject columns in bag result"
 
-    def test_catalog_and_bag_denormalize_parity_multi_table(self, catalog_with_datasets, tmp_path):
+    def test_catalog_and_bag_denormalize_parity_multi_table(self, demo_catalog_ro, tmp_path):
         """Layer D.1 parity (spec §8 row D.1) for the multi-table case.
 
         Audit finding TC-01: the existing parity test
@@ -861,7 +861,7 @@ class TestCatalogDenormalize:
         (``docs/reference/denormalization-internals.md`` §9); closes
         denormalize-audit finding TC-01.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
         current_version = dataset.current_version
@@ -918,7 +918,7 @@ class TestCatalogDenormalize:
             f"bag-only={bag_rids - cat_rids}. D.1 row-content parity violated."
         )
 
-    def test_catalog_denormalize_with_nested_dataset(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_with_nested_dataset(self, demo_catalog_ro, tmp_path):
         """Test that catalog denormalization includes nested dataset members.
 
         When a dataset has nested datasets, the denormalization should include
@@ -929,7 +929,7 @@ class TestCatalogDenormalize:
         Pass ``ignore_unrelated_anchors=True`` to drop them silently so the
         query returns the Subject rows the user asked for.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
 
@@ -950,13 +950,13 @@ class TestCatalogDenormalize:
             # (could be more if there are multiple paths)
             assert len(df) >= 0, "Should return valid DataFrame"
 
-    def test_catalog_denormalize_dict_generator_behavior(self, catalog_with_datasets, tmp_path):
+    def test_catalog_denormalize_dict_generator_behavior(self, demo_catalog_ro, tmp_path):
         """Test that denormalize_as_dict is a proper generator.
 
         Verify that the method returns a generator that can be iterated
         multiple times or consumed partially.
         """
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
 
         dataset = dataset_description.dataset
 
@@ -972,9 +972,9 @@ class TestCatalogDenormalize:
         rows = list(gen)
         assert isinstance(rows, list), "Should be consumable as list"
 
-    def test_catalog_non_member_fk_join(self, catalog_with_datasets, tmp_path):
+    def test_catalog_non_member_fk_join(self, demo_catalog_ro, tmp_path):
         """Catalog: Join to non-member table via FK."""
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
 
         df = dataset.get_denormalized_as_dataframe(include_tables=["Image", "Observation"])
@@ -988,9 +988,9 @@ class TestCatalogDenormalize:
             non_null = df[obs_rid_col].notna().sum()
             assert non_null > 0, "Observation_RID should be populated"
 
-    def test_catalog_multihop_chain(self, catalog_with_datasets, tmp_path):
+    def test_catalog_multihop_chain(self, demo_catalog_ro, tmp_path):
         """Catalog: Multi-hop chain Image → Observation → Subject."""
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
 
         df = dataset.get_denormalized_as_dataframe(include_tables=["Image", "Observation", "Subject"])
@@ -1004,7 +1004,7 @@ class TestCatalogDenormalize:
             non_null = df["Subject.RID"].notna().sum()
             assert non_null > 0, "Subject.RID should be populated via multi-hop"
 
-    def test_catalog_direct_fk_preferred(self, catalog_with_datasets, tmp_path):
+    def test_catalog_direct_fk_preferred(self, demo_catalog_ro, tmp_path):
         """Catalog: Image↔Subject diamond raises Path ambiguity.
 
         Image has BOTH a direct FK to Subject AND an indirect all-
@@ -1022,7 +1022,7 @@ class TestCatalogDenormalize:
         """
         from deriva_ml.core.exceptions import DerivaMLDenormalizeAmbiguousPath
 
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
 
         # Bare request → Path ambiguity raises.
@@ -1038,9 +1038,9 @@ class TestCatalogDenormalize:
         subject_cols = [c for c in df.columns if c.startswith("Subject.")]
         assert len(subject_cols) > 0, "Expected Subject columns in via-disambiguated result"
 
-    def test_catalog_disambiguation(self, catalog_with_datasets, tmp_path):
+    def test_catalog_disambiguation(self, demo_catalog_ro, tmp_path):
         """Catalog: Including intermediate resolves ambiguity."""
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
 
         df = dataset.get_denormalized_as_dataframe(include_tables=["Image", "Observation", "Subject"])
@@ -1050,9 +1050,9 @@ class TestCatalogDenormalize:
             cols = [c for c in df.columns if c.startswith(prefix)]
             assert len(cols) > 0, f"Expected columns with prefix {prefix}"
 
-    def test_bag_catalog_multihop_consistency(self, catalog_with_datasets, tmp_path):
+    def test_bag_catalog_multihop_consistency(self, demo_catalog_ro, tmp_path):
         """C1: Bag and catalog denormalize produce same data for multi-hop joins."""
-        ml_instance, dataset_description = catalog_with_datasets
+        dataset_description = demo_catalog_ro.dataset_description
         dataset = dataset_description.dataset
         current_version = dataset.current_version
 
@@ -1085,9 +1085,9 @@ class TestMultiHopDenormalize:
     Image is the only dataset member; other tables are FK-reachable.
     """
 
-    def test_non_member_fk_join(self, dataset_test, tmp_path):
+    def test_non_member_fk_join(self, demo_catalog_ro, tmp_path):
         """M1: Join to a table that is not a dataset member via FK."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1104,9 +1104,9 @@ class TestMultiHopDenormalize:
             "Got all nulls — FK join to non-member table is not working."
         )
 
-    def test_multihop_chain(self, dataset_test, tmp_path):
+    def test_multihop_chain(self, demo_catalog_ro, tmp_path):
         """M2: Multi-hop chain Image → Observation → Subject, all included."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1122,7 +1122,7 @@ class TestMultiHopDenormalize:
             non_null = df[subject_rid_col].notna().sum()
             assert non_null > 0, "Subject.RID should be populated via multi-hop FK chain"
 
-    def test_association_table_join(self, dataset_test, tmp_path):
+    def test_association_table_join(self, demo_catalog_ro, tmp_path):
         """M3: Join through association table (M:N).
 
         Under Row grain / Path ambiguity, ``["Image", "Observation", "ClinicalRecord"]``
@@ -1132,7 +1132,7 @@ class TestMultiHopDenormalize:
         explicitly — Image is the dataset member, so "one row per Image
         with its ClinicalRecord columns hoisted" is the call intent.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1147,9 +1147,9 @@ class TestMultiHopDenormalize:
         assoc_cols = [c for c in df.columns if c.startswith("ClinicalRecord_Observation.")]
         assert len(assoc_cols) == 0, "Association table columns should not appear in output"
 
-    def test_reverse_fk_direction(self, dataset_test, tmp_path):
+    def test_reverse_fk_direction(self, demo_catalog_ro, tmp_path):
         """M4: Reverse FK direction — Observation listed first, Image is the member."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1161,14 +1161,14 @@ class TestMultiHopDenormalize:
         assert len(obs_cols) > 0, "Expected Observation columns"
         assert len(img_cols) > 0, "Expected Image columns"
 
-    def test_full_chain_with_association(self, dataset_test, tmp_path):
+    def test_full_chain_with_association(self, demo_catalog_ro, tmp_path):
         """M5: Full chain Image → Observation ← ClinicalRecord_Observation → ClinicalRecord.
 
         Multi-leaf disambiguation: see ``test_association_table_join``.
         Image is pinned as the row anchor; the full chain is traversed to
         bring ClinicalRecord columns into each Image row.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1187,9 +1187,9 @@ class TestMultiHopDenormalize:
             non_null = df[cr_rid_col].notna().sum()
             assert non_null > 0, "ClinicalRecord.RID should be populated via association table"
 
-    def test_fk_value_integrity(self, dataset_test, tmp_path):
+    def test_fk_value_integrity(self, demo_catalog_ro, tmp_path):
         """D1: FK values are correct in joined rows."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1203,7 +1203,7 @@ class TestMultiHopDenormalize:
                     f"!= Observation.RID={row['Observation.RID']}"
                 )
 
-    def test_row_count_matches_members(self, dataset_test, tmp_path):
+    def test_row_count_matches_members(self, demo_catalog_ro, tmp_path):
         """D2: Row count equals the FK-reachable Image count, no duplication.
 
         Denormalization is scoped by FK-reachability from the dataset's
@@ -1217,7 +1217,7 @@ class TestMultiHopDenormalize:
         """
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1229,9 +1229,9 @@ class TestMultiHopDenormalize:
             f"({len(reachable_images)}) — one row per reachable Image, no cartesian."
         )
 
-    def test_null_fk_outer_join(self, dataset_test, tmp_path):
+    def test_null_fk_outer_join(self, demo_catalog_ro, tmp_path):
         """D3: Images with null Observation FK get null Observation columns."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1244,9 +1244,9 @@ class TestMultiHopDenormalize:
                     "Images with null Observation FK should have null Observation columns"
                 )
 
-    def test_no_data_leakage(self, dataset_test, tmp_path):
+    def test_no_data_leakage(self, demo_catalog_ro, tmp_path):
         """D4: No data leakage from non-member records."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1260,9 +1260,9 @@ class TestMultiHopDenormalize:
                     f"Leaked Observation RIDs: {actual_obs_rids - expected_obs_rids}"
                 )
 
-    def test_single_table_regression(self, dataset_test, tmp_path):
+    def test_single_table_regression(self, demo_catalog_ro, tmp_path):
         """E2: Single-table denormalization unchanged by schema additions."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1274,9 +1274,9 @@ class TestMultiHopDenormalize:
         assert isinstance(df_image, pd.DataFrame)
         assert len(df_image) > 0
 
-    def test_empty_intermediate_table(self, dataset_test, tmp_path):
+    def test_empty_intermediate_table(self, demo_catalog_ro, tmp_path):
         """E1: Verify query doesn't fail even with null FK values."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1284,7 +1284,7 @@ class TestMultiHopDenormalize:
         assert isinstance(df, pd.DataFrame)
         assert len(df) > 0
 
-    def test_all_non_member_tables(self, dataset_test, tmp_path):
+    def test_all_non_member_tables(self, demo_catalog_ro, tmp_path):
         """E3: Non-member subgraph that doesn't form a sink-connected chain raises.
 
         ``[Observation, ClinicalRecord]`` without an explicit route is a
@@ -1317,14 +1317,14 @@ class TestMultiHopDenormalize:
             DerivaMLDenormalizeNoSink,
         )
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
         with pytest.raises((DerivaMLDenormalizeMultiLeaf, DerivaMLDenormalizeNoSink)):
             bag.get_denormalized_as_dataframe(include_tables=["Observation", "ClinicalRecord"])
 
-    def test_denormalize_matches_members(self, dataset_test, tmp_path):
+    def test_denormalize_matches_members(self, demo_catalog_ro, tmp_path):
         """C2: Denormalized RIDs match the FK-reachable Image set.
 
         Denormalization returns every Image FK-reachable from the dataset's
@@ -1336,7 +1336,7 @@ class TestMultiHopDenormalize:
         """
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1362,7 +1362,7 @@ class TestAmbiguousPaths:
     Including Observation should disambiguate.
     """
 
-    def test_direct_fk_raises_ambiguity(self, dataset_test, tmp_path):
+    def test_direct_fk_raises_ambiguity(self, demo_catalog_ro, tmp_path):
         """A1: Two FK paths between Image and Subject now raise (was: silent pick).
 
         Under the new denormalization semantics (spec §3.6 / Path ambiguity), any
@@ -1374,14 +1374,14 @@ class TestAmbiguousPaths:
         """
         from deriva_ml.core.exceptions import DerivaMLDenormalizeAmbiguousPath
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
         with pytest.raises(DerivaMLDenormalizeAmbiguousPath):
             bag.get_denormalized_as_dataframe(include_tables=["Image", "Subject"])
 
-    def test_disambiguation_with_intermediate_changes_path(self, dataset_test, tmp_path):
+    def test_disambiguation_with_intermediate_changes_path(self, demo_catalog_ro, tmp_path):
         """A1b: Under Path ambiguity, the bare ["Image", "Subject"] call raises; the
         explicit chain call succeeds. Spec §3.6: silent path selection is
         rejected; disambiguation requires naming an intermediate.
@@ -1389,7 +1389,7 @@ class TestAmbiguousPaths:
         (Replaces an older test that compared row counts of two silently-
         picked paths — that behavior is gone under the new semantics.)
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1402,9 +1402,9 @@ class TestAmbiguousPaths:
         assert len(df_chain) > 0
         assert any(c.startswith("Subject.") for c in df_chain.columns)
 
-    def test_including_intermediate_resolves_ambiguity(self, dataset_test, tmp_path):
+    def test_including_intermediate_resolves_ambiguity(self, demo_catalog_ro, tmp_path):
         """A2: Including Observation resolves the Image→Subject ambiguity."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1424,9 +1424,9 @@ class TestAmbiguousPaths:
                 )
                 assert row["Observation.Subject"] == row["Subject.RID"], "Observation.Subject should match Subject.RID"
 
-    def test_disambiguation_produces_correct_data(self, dataset_test, tmp_path):
+    def test_disambiguation_produces_correct_data(self, demo_catalog_ro, tmp_path):
         """A2b: Disambiguated path returns correct Subject for each Image."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1438,9 +1438,9 @@ class TestAmbiguousPaths:
             for _, row in valid.iterrows():
                 assert row["Subject.Name"].startswith("Thing"), f"Unexpected Subject.Name: {row['Subject.Name']}"
 
-    def test_direct_fk_no_ambiguity(self, dataset_test, tmp_path):
+    def test_direct_fk_no_ambiguity(self, demo_catalog_ro, tmp_path):
         """A3: Direct FK still works when no ambiguity exists."""
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1450,7 +1450,7 @@ class TestAmbiguousPaths:
             non_null = df["Observation.RID"].notna().sum()
             assert non_null > 0, "Observation.RID should be populated via direct FK"
 
-    def test_association_table_resolves_with_explicit_row_per(self, dataset_test, tmp_path):
+    def test_association_table_resolves_with_explicit_row_per(self, demo_catalog_ro, tmp_path):
         """A4: Association-table denormalization succeeds when ``row_per`` is explicit.
 
         Renamed from ``test_association_table_single_path``: under the
@@ -1468,7 +1468,7 @@ class TestAmbiguousPaths:
         ``test_direct_fk_raises_ambiguity`` /
         ``test_disambiguation_with_intermediate_changes_path``.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1496,7 +1496,7 @@ class TestNewFKPatterns:
     # Diamond pattern tests
     # -------------------------------------------------------------------------
 
-    def test_diamond_ambiguity_detected(self, dataset_test, tmp_path):
+    def test_diamond_ambiguity_detected(self, demo_catalog_ro, tmp_path):
         """Diamond: Image→Subject has two paths (direct FK and via Observation).
 
         Under the new semantics (spec §3.6 / Path ambiguity), the bare
@@ -1505,14 +1505,14 @@ class TestNewFKPatterns:
         disambiguate by adding an intermediate to ``include_tables`` or
         passing it via ``via=``.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
         with pytest.raises(DerivaMLDenormalizeAmbiguousPath):
             bag.get_denormalized_as_dataframe(include_tables=["Image", "Subject"])
 
-    def test_diamond_resolved_with_intermediate(self, dataset_test, tmp_path):
+    def test_diamond_resolved_with_intermediate(self, demo_catalog_ro, tmp_path):
         """Diamond: Including Observation forces the multi-hop path.
 
         With ``["Image", "Observation", "Subject"]``, the join must follow
@@ -1534,7 +1534,7 @@ class TestNewFKPatterns:
         would instead show up as chain-inequality in the per-row
         assertions below, which is what this test actually verifies.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1563,7 +1563,7 @@ class TestNewFKPatterns:
     # Association table as mandatory intermediate
     # -------------------------------------------------------------------------
 
-    def test_association_mandatory_intermediate(self, dataset_test, tmp_path):
+    def test_association_mandatory_intermediate(self, demo_catalog_ro, tmp_path):
         """Association: Image→ClinicalRecord via shared Observation chain.
 
         The join Image→ClinicalRecord uses the chain
@@ -1587,7 +1587,7 @@ class TestNewFKPatterns:
         Replaces the former test that assumed the planner would silently
         auto-discover the association-bridged path under the old semantics.
         """
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1624,7 +1624,7 @@ class TestNewFKPatterns:
     # Nullable FK preserves all rows (LEFT JOIN semantics)
     # -------------------------------------------------------------------------
 
-    def test_nullable_fk_preserves_all_rows(self, dataset_test, tmp_path):
+    def test_nullable_fk_preserves_all_rows(self, demo_catalog_ro, tmp_path):
         """Nullable FK: Image.Observation is nullable — all reachable Images appear.
 
         Image has a nullable FK to Observation.  When denormalizing
@@ -1642,7 +1642,7 @@ class TestNewFKPatterns:
         """
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1661,7 +1661,7 @@ class TestNewFKPatterns:
     # Single table unaffected by FK additions
     # -------------------------------------------------------------------------
 
-    def test_single_table_unaffected_by_fks(self, dataset_test, tmp_path):
+    def test_single_table_unaffected_by_fks(self, demo_catalog_ro, tmp_path):
         """Single table: ["Image"] returns every FK-reachable Image.
 
         Denormalizing a single table is scoped by FK-reachability from the
@@ -1674,7 +1674,7 @@ class TestNewFKPatterns:
         """
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1698,7 +1698,7 @@ class TestNewFKPatterns:
     # Feature table denormalization
     # -------------------------------------------------------------------------
 
-    def test_feature_table_included(self, dataset_test, tmp_path):
+    def test_feature_table_included(self, demo_catalog_ro, tmp_path):
         """Feature: Execution_Image_Quality should be joinable to Image.
 
         The demo schema creates a feature table Execution_Image_Quality that
@@ -1716,7 +1716,7 @@ class TestNewFKPatterns:
         """
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
 
@@ -1739,7 +1739,7 @@ class TestNewFKPatterns:
             "for the demo fixture's 1-feature-per-Image setup."
         )
 
-    def test_resolve_table_names_live_feature(self, dataset_test, tmp_path):
+    def test_resolve_table_names_live_feature(self, demo_catalog_ro, tmp_path):
         """``_resolve_table_names`` resolves feature names against a real
         ``find_features()`` plumbing — not just a stub.
 
@@ -1759,12 +1759,12 @@ class TestNewFKPatterns:
         from deriva_ml.local_db.denormalizer import Denormalizer
 
         ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
+            demo_catalog_ro.hostname,
+            demo_catalog_ro.catalog_id,
             working_dir=tmp_path,
             use_minid=False,
         )
-        dataset = dataset_test.dataset_description.dataset
+        dataset = demo_catalog_ro.dataset_description.dataset
         live_ds = ml.lookup_dataset(dataset.dataset_rid)
         d = Denormalizer(live_ds)
 
@@ -1786,7 +1786,7 @@ class TestNewFKPatterns:
             f"{include_resolved[1]!r}."
         )
 
-    def test_feature_table_multiple_rows_per_anchor(self, dataset_test, tmp_path):
+    def test_feature_table_multiple_rows_per_anchor(self, demo_catalog, tmp_path):
         """Regression for 2026-05-21 finding A01 (C.4 in the test matrix
         in ``docs/reference/denormalization-internals.md`` §9).
 
@@ -1809,15 +1809,15 @@ class TestNewFKPatterns:
         from deriva_ml.execution import ExecutionConfiguration
 
         ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
+            demo_catalog.hostname,
+            demo_catalog.catalog_id,
             working_dir=tmp_path,
             use_minid=False,
         )
 
         from deriva_ml.dataset.target_resolution import resolve_reachable_rows
 
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog.dataset_description
         bag_before = dataset_description.dataset.download_dataset_bag(
             dataset_description.dataset.current_version, use_minid=False
         )
@@ -1969,12 +1969,12 @@ class TestVersionPinnedDenormalize:
     The tests below exercise these three shapes against a live catalog.
     """
 
-    def test_live_catalog_denormalize_no_version_uses_current(self, dataset_test, tmp_path):
+    def test_live_catalog_denormalize_no_version_uses_current(self, demo_catalog_ro, tmp_path):
         """No ``version=`` ⇒ denormalize uses the live (current) catalog.
 
         Baseline check: a bare call returns rows for the current state.
         """
-        dataset = dataset_test.dataset_description.dataset
+        dataset = demo_catalog_ro.dataset_description.dataset
 
         df = dataset.get_denormalized_as_dataframe(
             include_tables=["Subject"],
@@ -1984,7 +1984,7 @@ class TestVersionPinnedDenormalize:
         assert len(df) > 0, "Expected rows from live-catalog denormalize"
         assert any(c.startswith("Subject.") for c in df.columns)
 
-    def test_explicit_version_uses_snapshot(self, dataset_test, tmp_path):
+    def test_explicit_version_uses_snapshot(self, demo_catalog, tmp_path):
         """``version="X.Y.Z"`` ⇒ results match the snapshot recorded at X.Y.Z.
 
         Procedure:
@@ -2000,7 +2000,7 @@ class TestVersionPinnedDenormalize:
            not found) or silently fall through to current catalog. We
            verify the call succeeds and returns stable RID sets.
         """
-        dataset = dataset_test.dataset_description.dataset
+        dataset = demo_catalog.dataset_description.dataset
 
         v0 = str(dataset.current_version)
         df_v0 = dataset.get_denormalized_as_dataframe(
@@ -2040,14 +2040,14 @@ class TestVersionPinnedDenormalize:
         )
         assert set(df_live["Subject.RID"].dropna()) == v0_rids
 
-    def test_bag_is_pinned_to_download_version(self, dataset_test, tmp_path):
+    def test_bag_is_pinned_to_download_version(self, demo_catalog, tmp_path):
         """A ``DatasetBag`` is already at a fixed version; no ``version=`` arg accepted.
 
         Download at v0, then bump the live catalog. The bag should still
         reflect v0's state regardless of what the live catalog does next
         — the bag's SQLite IS the version pin.
         """
-        dataset = dataset_test.dataset_description.dataset
+        dataset = demo_catalog.dataset_description.dataset
 
         v0 = str(dataset.current_version)
         bag_v0 = dataset.download_dataset_bag(v0, use_minid=False)
