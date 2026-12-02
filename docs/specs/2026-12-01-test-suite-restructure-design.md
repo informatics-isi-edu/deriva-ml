@@ -713,8 +713,10 @@ Each step is its own PR, and the suite stays green between steps.
    the upload-CLI tests turned out not to need a server. Every test now
    lives in `tests/unit/` or `tests/integration/` except
    `tests/test_factories.py`, which step 4 deletes with
-   `CatalogManager`. Still to do in step 3: regenerating
-   `tests/helpers/schemas/demo-catalog-schema.json`.
+   `CatalogManager`. `tests/helpers/schemas/demo-catalog-schema.json` is
+   now the `demo` ground state's schema (18 tables it lacked, among them
+   Observation, ClinicalRecord and the feature tables), written by
+   `tests/integration/tools/dump_demo_schema.py`. Step 3 is done.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
