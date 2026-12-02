@@ -56,7 +56,7 @@ def test_clone_via_bag_root_rid_maps_to_rid_anchor(tmp_path: Path) -> None:
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         # Configure builder to return a known bag path.
@@ -111,7 +111,7 @@ def test_clone_via_bag_passes_through_explicit_anchors(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -146,7 +146,7 @@ def test_clone_via_bag_default_output_dir(tmp_path: Path) -> None:
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
         patch(
             "deriva_ml.catalog.clone_via_bag.Path.cwd",
@@ -186,14 +186,16 @@ def test_clone_via_bag_passes_policy_through(tmp_path: Path) -> None:
     # clone_via_bag is a no-op and the caller's policy instance
     # reaches the builder / loader unchanged (by identity). Fields
     # currently merge-eligible: vocab_export, terminal_tables,
-    # dangling_fk_strategy, intentional_cycles. If you add another
-    # to the merge predicate, set it explicitly here too.
+    # dangling_fk_strategy, intentional_cycles, and the File entry
+    # of match_by_columns. If you add another to the merge
+    # predicate, set it explicitly here too.
     policy = FKTraversalPolicy(
         asset_mode=AssetMode.ROWS_ONLY,
         dangling_fk_strategy=DanglingFKStrategy.NULLIFY,
         vocab_export=VocabExport.FULL,
         terminal_tables={("deriva-ml", "Execution")},
         intentional_cycles=set(),
+        match_by_columns={("deriva-ml", "File"): ["MD5"]},
     )
     fake_bag_path = tmp_path / "fake-bag"
     fake_bag_path.mkdir()
@@ -204,7 +206,7 @@ def test_clone_via_bag_passes_policy_through(tmp_path: Path) -> None:
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -255,7 +257,7 @@ def test_clone_via_bag_merges_defaults_into_partial_policy(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -289,6 +291,68 @@ def test_clone_via_bag_merges_defaults_into_partial_policy(
         # cycle. See core/constants.py:INTENTIONAL_FK_CYCLES.
         cycle_table_sets = {frozenset(c) for c in merged.intentional_cycles}
         assert frozenset({"deriva-ml.Dataset", "deriva-ml.Dataset_Version"}) in cycle_table_sets
+        # File rows are matched by URL so the source's unknown-provenance
+        # sentinel maps onto the destination's own.
+        assert merged.match_by_columns == {("deriva-ml", "File"): ["URL"]}
+
+
+def test_clone_via_bag_default_policy_matches_file_by_url(tmp_path: Path) -> None:
+    """With no caller policy, File rows are matched on load by their unique URL."""
+    fake_bag_path = tmp_path / "fake-bag"
+    fake_bag_path.mkdir()
+
+    with (
+        patch("deriva_ml.catalog.clone_via_bag.DerivaServer"),
+        patch("deriva_ml.catalog.clone_via_bag.get_credential", return_value={}),
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
+    ):
+        MockBuilder.return_value.build.return_value = fake_bag_path
+        MockLoader.return_value.__enter__.return_value = MagicMock()
+
+        clone_via_bag(
+            source_hostname="src.example.org",
+            source_catalog_id="1",
+            dest_hostname="dst.example.org",
+            dest_catalog_id="42",
+            root_rid="ABC",
+            output_dir=tmp_path,
+        )
+
+        _, l_kwargs = MockLoader.call_args
+        assert l_kwargs["policy"].match_by_columns == {("deriva-ml", "File"): ["URL"]}
+
+
+def test_clone_via_bag_merges_file_match_into_caller_entries(tmp_path: Path) -> None:
+    """A caller's ``match_by_columns`` for other tables is kept and gains the File entry."""
+    fake_bag_path = tmp_path / "fake-bag"
+    fake_bag_path.mkdir()
+    user_policy = FKTraversalPolicy(match_by_columns={("test-schema", "Image"): ["MD5"]})
+
+    with (
+        patch("deriva_ml.catalog.clone_via_bag.DerivaServer"),
+        patch("deriva_ml.catalog.clone_via_bag.get_credential", return_value={}),
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
+    ):
+        MockBuilder.return_value.build.return_value = fake_bag_path
+        MockLoader.return_value.__enter__.return_value = MagicMock()
+
+        clone_via_bag(
+            source_hostname="src.example.org",
+            source_catalog_id="1",
+            dest_hostname="dst.example.org",
+            dest_catalog_id="42",
+            root_rid="ABC",
+            policy=user_policy,
+            output_dir=tmp_path,
+        )
+
+        _, l_kwargs = MockLoader.call_args
+        assert l_kwargs["policy"].match_by_columns == {
+            ("test-schema", "Image"): ["MD5"],
+            ("deriva-ml", "File"): ["URL"],
+        }
 
 
 def test_clone_via_bag_preserves_explicit_empty_cycles(tmp_path: Path) -> None:
@@ -313,7 +377,7 @@ def test_clone_via_bag_preserves_explicit_empty_cycles(tmp_path: Path) -> None:
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -367,7 +431,7 @@ def test_clone_via_bag_preserves_explicit_fail_strategy(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -416,7 +480,7 @@ def test_clone_via_bag_preserves_explicit_referenced_only_vocab(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -451,7 +515,7 @@ def test_clone_via_bag_uses_get_credential_when_creds_absent(
     with (
         patch("deriva_ml.catalog.clone_via_bag.DerivaServer"),
         patch("deriva_ml.catalog.clone_via_bag.get_credential") as mock_creds,
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         mock_creds.return_value = {"fake": "creds"}
@@ -483,7 +547,7 @@ def test_clone_via_bag_uses_explicit_credentials(tmp_path: Path) -> None:
     with (
         patch("deriva_ml.catalog.clone_via_bag.DerivaServer"),
         patch("deriva_ml.catalog.clone_via_bag.get_credential") as mock_creds,
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
     ):
         MockBuilder.return_value.build.return_value = fake_bag_path
@@ -686,7 +750,7 @@ def test_clone_via_bag_delete_strategy_surfaces_orphan_count_on_provenance(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
         patch("deriva_ml.catalog.clone_via_bag.set_catalog_provenance") as MockSetProv,
     ):
@@ -732,7 +796,7 @@ def test_clone_via_bag_nullify_strategy_surfaces_orphan_count_on_provenance(
             "deriva_ml.catalog.clone_via_bag.get_credential",
             return_value={},
         ),
-        patch("deriva_ml.catalog.clone_via_bag.CatalogBagBuilder") as MockBuilder,
+        patch("deriva_ml.catalog.clone_via_bag._CloneBagBuilder") as MockBuilder,
         patch("deriva_ml.catalog.clone_via_bag.BagCatalogLoader") as MockLoader,
         patch("deriva_ml.catalog.clone_via_bag.set_catalog_provenance") as MockSetProv,
     ):

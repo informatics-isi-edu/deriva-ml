@@ -1,4 +1,4 @@
-"""Unit tests for the three internal helpers in ``clone_via_bag.py``.
+"""Unit tests for the internal helpers in ``clone_via_bag.py``.
 
 Closes audit P1 1.2: ``_materialize_bag_dir``, ``_materialize_bag_assets``,
 and ``_record_clone_provenance`` had zero direct coverage. The
@@ -15,6 +15,7 @@ Pure-Python tests; no live catalog required.
 
 from __future__ import annotations
 
+import copy
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -23,10 +24,56 @@ import pytest
 from deriva.bag.traversal import AssetMode, DanglingFKStrategy, FKTraversalPolicy
 
 from deriva_ml.catalog.clone_via_bag import (
+    _drop_file_fetches,
     _materialize_bag_assets,
     _materialize_bag_dir,
     _record_clone_provenance,
 )
+
+# ---------------------------------------------------------------------------
+# _drop_file_fetches
+# ---------------------------------------------------------------------------
+
+
+def _processor(kind: str, query_path: str) -> dict:
+    """Build one export-spec query processor."""
+    return {"processor": kind, "processor_params": {"query_path": query_path, "output_path": "x"}}
+
+
+class TestDropFileFetches:
+    """``deriva-ml:File`` rows are carried as references, never fetched.
+
+    File URLs (``tag:`` URIs from ``add_files``, the unknown-provenance
+    sentinel's reserved ``tag:`` URI, external links) are not hosted by the
+    catalog. A fetch processor on the table HEADs or downloads them, which
+    fails the whole clone.
+    """
+
+    PROJECTION = "url:=URL,length:=Length,filename:=Filename,md5:=MD5,asset_rid:=RID"
+
+    def test_file_fetches_are_dropped_and_everything_else_kept(self):
+        """Full-table and RID-scoped File fetches go; csv, other assets and a domain File stay."""
+        kept = [
+            # csv rows: File rows are still carried as data.
+            _processor("csv", "/entity/deriva-ml:File"),
+            # fetch on another asset table.
+            _processor("fetch", f"/attribute/test-schema:Image/{self.PROJECTION}"),
+            # a domain table that happens to be named File.
+            _processor("fetch", f"/attribute/test-schema:File/{self.PROJECTION}"),
+        ]
+        dropped = [
+            _processor("fetch", f"/attribute/deriva-ml:File/{self.PROJECTION}"),
+            _processor("fetch", f"/attribute/deriva-ml:File/RID=any(A,B)/{self.PROJECTION}"),
+        ]
+        spec = {
+            "bag": {"bag_name": "b"},
+            "catalog": {"host": "h", "query_processors": dropped[:1] + kept + dropped[1:]},
+        }
+        result = _drop_file_fetches(copy.deepcopy(spec))
+        assert result["catalog"]["query_processors"] == kept
+        assert result["bag"] == spec["bag"]
+        assert result["catalog"]["host"] == "h"
+
 
 # ---------------------------------------------------------------------------
 # _materialize_bag_dir

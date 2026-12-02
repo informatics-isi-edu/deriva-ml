@@ -1593,3 +1593,46 @@ are source-data registrations by reference, not asset-shaped artifacts
 (no Hatrac-backed asset contract), so they don't enter
 ProvenanceClosure.assets. The is_asset guard in the batch path is the
 enforcement point; its seam-level pin is the regression coverage.
+
+## Catalog clone
+
+### 2026-12-02 — `deriva-ml:File` is cloned by reference, never fetched (ADR-0022 follow-up, PR #418)
+
+**Symptom:** the 5 `clone_via_bag` / `localize_assets` integration tests
+failed on every catalog with a HEAD 404 on
+`https://localhost/tag:deriva-ml,unknown-provenance:file`.
+
+**Mechanism (two non-obvious facts):**
+- `clone_via_bag` builds without `rid_sets`, so deriva-py's
+  `CatalogBagBuilder` emits a *full-table* fetch for every reached asset
+  table. The sentinel File was fetched although it was not in the slice:
+  the bag had no File CSV at all.
+- deriva-py's fetch processor HEADs any row where `not (length and md5)`.
+  The sentinel has `Length=0`, which is falsy, so it HEADed the `tag:` URI
+  joined to the host.
+
+**Why the fix covers the whole table, not just the sentinel:** the first
+cut filtered only the sentinel URL out of the fetch query. A probe then
+showed that one ordinary `add_files` row still broke the default
+`UPLOAD_IF_MISSING` clone, in `bdb.materialize` (BagValidationError, bytes
+never fetched). `FileSpec` rewrites every URL to
+`tag://<host>,<date>:file://<path>`, and `File` is created with
+`use_hatrac=False`. The table holds references, not hosted bytes, the same
+reading as ruling 10. So `_CloneBagBuilder` drops every `deriva-ml:File`
+fetch processor. The rows still travel as CSV with their URLs intact. The
+loader only uploads Hatrac URLs and `localize_assets` skips the rest, so
+nothing is lost.
+
+**Load side:** `File.URL` is a unique key, and every destination seeds its
+own sentinel under the same reserved URL. An in-slice sentinel got a 409:
+a RID collision when source and destination come from the same template, a
+URL collision otherwise. The clone policy now carries
+`match_by_columns={("deriva-ml", "File"): ["URL"]}`, merged per table into
+caller policies. It maps the source sentinel onto the destination's and
+rewrites the FKs that point at it.
+
+**Left open:** clone fetch queries are still not scoped to the slice (no
+`rid_sets`). deriva-py's `length` truthiness costs a needless HEAD for
+real empty objects. Dataset bags of `add_files` rows still list `tag:`
+URLs in `fetch.txt`; that is fine with `materialize=False`, and
+`materialize=True` was not tested.

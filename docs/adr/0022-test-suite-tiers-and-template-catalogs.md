@@ -180,3 +180,5 @@ disk until something drops it. Re-measure the copy cost with
   model #409, core #410, schema #411, catalog #412, experiment #413, the
   remaining areas #414, and the canned schema #415.
 - Step 4, deleting `CatalogManager` and the legacy fixtures: PR #416.
+- The 5 `clone_via_bag` / `localize_assets` failures (the sentinel
+  `File` row): fixed by PR #418, which clones `deriva-ml:File` by reference.
