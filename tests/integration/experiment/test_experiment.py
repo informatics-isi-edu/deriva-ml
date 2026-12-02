@@ -10,90 +10,34 @@ Test Classes:
     TestExperimentFinder: Finding experiments in catalogs
 """
 
-import tempfile
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
-from deriva_ml import DerivaML, MLAsset, ExecAssetType
+from deriva_ml import DerivaML, ExecAssetType, ExecMetadataType, MLAsset
 from deriva_ml import MLVocab as vc
-from deriva_ml.execution.execution import Execution, ExecutionConfiguration
+from deriva_ml.execution.execution import ExecutionConfiguration
 from deriva_ml.experiment import Experiment
-
 
 # =============================================================================
 # Test Fixtures
 # =============================================================================
 
 
-@pytest.fixture
-def test_workflow(workflow_terms):
-    """Create a test workflow and register it in the catalog."""
-    ml = workflow_terms
-    workflow = ml.create_workflow(
-        name="Test Workflow",
-        workflow_type="Test Workflow",
-        description="A test workflow for experiment testing",
-    )
-    # Register the workflow in the catalog and return a bound workflow
-    workflow_rid = ml._add_workflow(workflow)
-    return ml.lookup_workflow(workflow_rid)
+def _run_with_hydra_config(execution) -> None:
+    """Run ``execution`` writing hydra-style config files as metadata, then commit it.
 
+    The files are registered with ``asset_file_path`` (as hydra-zen would during
+    a model run); the ``-config.yaml`` suffix is what ``find_experiments`` looks for.
 
-@pytest.fixture
-def basic_execution(workflow_terms, test_workflow):
-    """Create a basic execution without datasets."""
-    ml = workflow_terms
-    config = ExecutionConfiguration(
-        description="Test Execution for Experiment",
-        workflow=test_workflow,
-    )
-    return ml.create_execution(config)
+    Args:
+        execution: A created, not yet started execution.
 
-
-@pytest.fixture
-def completed_execution(basic_execution):
-    """Create and complete an execution with metadata files."""
-    execution = basic_execution
-
-    with execution.execute():
-        # Create a test asset
-        asset_path = execution.asset_file_path(
-            MLAsset.execution_asset,
-            "TestOutput/result.txt",
-            asset_types=ExecAssetType.model_file,
-        )
-        with asset_path.open("w") as fp:
-            fp.write("Test output content")
-
-    execution.commit_output_assets()
-    return execution
-
-
-@pytest.fixture
-def execution_with_hydra_config(workflow_terms, test_workflow, tmp_path):
-    """Create an execution with Hydra config files in metadata.
-
-    Note: This fixture manually creates the hydra config files in the working
-    directory structure that would normally be created by hydra-zen during model runs.
-    We use asset_file_path to properly register the files for upload.
+    Example:
+        >>> _run_with_hydra_config(ml.create_execution(config))  # doctest: +SKIP
     """
-    from deriva_ml import ExecMetadataType, MLAsset
-
-    ml = workflow_terms
-    config = ExecutionConfiguration(
-        description="Hydra Config Test Execution",
-        workflow=test_workflow,
-    )
-    execution = ml.create_execution(config)
-
     with execution.execute():
-        # Create hydra-style config files that would be uploaded as metadata
-        # In real usage, these come from hydra-zen but we create them manually for testing
-
-        # Create config.yaml (model configuration with resolved values)
         config_content = {
             "model_config": {
                 "epochs": 10,
@@ -101,23 +45,16 @@ def execution_with_hydra_config(workflow_terms, test_workflow, tmp_path):
                 "batch_size": 32,
                 "_target_": "my_model.train",
             },
-            "datasets": {
-                "rid": "TEST123",
-            },
+            "datasets": {"rid": "TEST123"},
         }
-
-        # Use asset_file_path to properly register files for upload
-        # The filename must end with -config.yaml for find_experiments to find it
-        config_filename = f"{execution.execution_rid}-config.yaml"
         config_path = execution.asset_file_path(
             MLAsset.execution_metadata,
-            config_filename,
+            f"{execution.execution_rid}-config.yaml",
             asset_types=ExecMetadataType.hydra_config.value,
         )
         with config_path.open("w") as f:
             yaml.dump(config_content, f)
 
-        # Create hydra.yaml (runtime choices)
         hydra_content = {
             "hydra": {
                 "runtime": {
@@ -130,18 +67,91 @@ def execution_with_hydra_config(workflow_terms, test_workflow, tmp_path):
                 }
             }
         }
-
-        hydra_filename = f"{execution.execution_rid}-hydra.yaml"
         hydra_path = execution.asset_file_path(
             MLAsset.execution_metadata,
-            hydra_filename,
+            f"{execution.execution_rid}-hydra.yaml",
             asset_types=ExecMetadataType.hydra_config.value,
         )
         with hydra_path.open("w") as f:
             yaml.dump(hydra_content, f)
 
     execution.commit_output_assets()
-    return execution
+
+
+@pytest.fixture(scope="module")
+def scenario(ground_states, tmp_path_factory, request):
+    """One catalog holding the two executions the read-only experiment tests inspect.
+
+    Both executions share one workflow: ``completed`` has an output asset and no
+    hydra config; ``hydra`` has hydra config metadata. Built once per module on a
+    private lease; teardown fails the module if the catalog's snaptime moved.
+
+    Yields:
+        A namespace with ``ml``, ``workflow`` (bound workflow), ``completed`` and
+        ``hydra`` (the committed executions).
+
+    Example:
+        >>> def test_x(scenario):  # doctest: +SKIP
+        ...     scenario.ml.lookup_experiment(scenario.completed.execution_rid)
+    """
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("experiment"))
+    try:
+        ml = lease.ml
+        ml.add_term(vc.asset_type, "Test Model", description="Model for our Test workflow")
+        ml.add_term(vc.workflow_type, "Test Workflow", description="A ML Workflow that uses Deriva ML API")
+        workflow = ml.lookup_workflow(
+            ml._add_workflow(
+                ml.create_workflow(
+                    name="Test Workflow",
+                    workflow_type="Test Workflow",
+                    description="A test workflow for experiment testing",
+                )
+            )
+        )
+
+        completed = ml.create_execution(
+            ExecutionConfiguration(description="Test Execution for Experiment", workflow=workflow)
+        )
+        with completed.execute():
+            asset_path = completed.asset_file_path(
+                MLAsset.execution_asset,
+                "TestOutput/result.txt",
+                asset_types=ExecAssetType.model_file,
+            )
+            with asset_path.open("w") as fp:
+                fp.write("Test output content")
+        completed.commit_output_assets()
+
+        hydra = ml.create_execution(
+            ExecutionConfiguration(description="Hydra Config Test Execution", workflow=workflow)
+        )
+        _run_with_hydra_config(hydra)
+
+        before = lease.snaptime()
+        yield SimpleNamespace(ml=ml, workflow=workflow, completed=completed, hydra=hydra)
+        after = lease.snaptime()
+    finally:
+        ground_states.release(lease)
+    if after != before:
+        pytest.fail(f"{request.module.__name__} modified its shared scenario (snaptime {before} -> {after})")
+
+
+@pytest.fixture
+def test_workflow(scenario):
+    """The scenario's bound workflow."""
+    return scenario.workflow
+
+
+@pytest.fixture
+def completed_execution(scenario):
+    """The scenario's committed execution with an output asset and no hydra config."""
+    return scenario.completed
+
+
+@pytest.fixture
+def execution_with_hydra_config(scenario):
+    """The scenario's committed execution carrying hydra config metadata."""
+    return scenario.hydra
 
 
 # =============================================================================
@@ -150,7 +160,19 @@ def execution_with_hydra_config(workflow_terms, test_workflow, tmp_path):
 
 
 def get_execution_status(ml: DerivaML, execution_rid: str) -> str:
-    """Get the current status of an execution."""
+    """Get the current status of an execution.
+
+    Args:
+        ml: The ``DerivaML`` bound to the catalog.
+        execution_rid: RID of the execution.
+
+    Returns:
+        The execution's ``Status`` column value.
+
+    Example:
+        >>> get_execution_status(ml, execution.execution_rid)  # doctest: +SKIP
+        'Uploaded'
+    """
     return ml._retrieve_rid(execution_rid)["Status"]
 
 
@@ -421,9 +443,9 @@ class TestExperimentInputsOutputs:
 class TestExperimentFinder:
     """Tests for finding experiments in catalogs."""
 
-    def test_find_experiments_empty(self, workflow_terms):
+    def test_find_experiments_empty(self, empty_ml):
         """Test finding experiments when none exist."""
-        ml = workflow_terms
+        ml = empty_ml
 
         experiments = list(ml.find_experiments())
 
@@ -497,29 +519,22 @@ class TestExperimentFinder:
         experiment_rids = [e.execution_rid for e in experiments]
         assert execution_with_hydra_config.execution_rid in experiment_rids
 
-    def test_find_experiments_by_workflow_rid_filters_correctly(self, workflow_terms, execution_with_hydra_config):
-        """Test that workflow_rid filter excludes experiments with different workflow.
+    def test_find_experiments_by_workflow_rid_filters_correctly(self, scenario):
+        """Test that workflow_rid filter excludes experiments with a different workflow.
 
-        Note: We can't easily create a workflow with a different checksum in tests
-        since workflows are de-duplicated by checksum. Instead, we use a non-existent
-        RID to verify the filter mechanism works.
+        Workflows are de-duplicated by checksum, so a second workflow cannot be
+        made in a test. A RID that exists in the catalog but is not a workflow
+        (an execution's) stands in for "another workflow".
         """
-        ml = workflow_terms
+        ml = scenario.ml
 
-        # Use a clearly non-existent workflow RID to test filtering
-        # This verifies the filter mechanism works correctly
-        nonexistent_workflow_rid = "ZZZZZ"  # RID that doesn't exist
+        experiments = list(ml.find_experiments(workflow_rid=scenario.completed.execution_rid))
 
-        # Find experiments by a non-existent workflow RID (should return empty)
-        experiments = list(ml.find_experiments(workflow_rid=nonexistent_workflow_rid))
+        assert experiments == [], f"Expected no experiments for a non-workflow RID, got {len(experiments)}"
 
-        # No experiments should be found since no executions use this workflow
-        assert experiments == [], f"Expected no experiments for non-existent workflow, got {len(experiments)}"
-
-        # Also verify that the execution_with_hydra_config IS found when searching
-        # without a workflow filter (already tested elsewhere, but confirms setup)
+        # Without the filter the hydra execution is found, so the empty result came from the filter.
         all_experiments = list(ml.find_experiments())
-        assert execution_with_hydra_config.execution_rid in [e.execution_rid for e in all_experiments]
+        assert scenario.hydra.execution_rid in [e.execution_rid for e in all_experiments]
 
     def test_find_experiments_combined_filters(self, execution_with_hydra_config, test_workflow):
         """Test find_experiments with both status and workflow_rid filters."""
@@ -581,19 +596,14 @@ class TestExperimentFinder:
 class TestExperimentWithDatasets:
     """Tests for experiments that have input datasets."""
 
-    def test_input_datasets_with_data(self, dataset_test, tmp_path):
+    def test_input_datasets_with_data(self, demo_catalog):
         """Test input_datasets when execution has datasets."""
         from deriva_ml.dataset.aux_classes import DatasetSpec
 
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
+        ml = demo_catalog.ml
 
-        ml.add_term(vc.asset_type, "Test Model", description="Model for test")
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Test workflow")
-
-        dataset_rid = dataset_test.dataset_description.dataset.dataset_rid
-        dataset_version = dataset_test.dataset_description.dataset.current_version
+        dataset_rid = demo_catalog.dataset_description.dataset.dataset_rid
+        dataset_version = demo_catalog.dataset_description.dataset.current_version
 
         workflow = ml.create_workflow(
             name="Dataset Test Workflow",
@@ -621,19 +631,14 @@ class TestExperimentWithDatasets:
         assert len(input_datasets) == 1
         assert input_datasets[0].dataset_rid == dataset_rid
 
-    def test_summary_includes_dataset_details(self, dataset_test, tmp_path):
+    def test_summary_includes_dataset_details(self, demo_catalog):
         """Test that summary includes dataset version and types."""
         from deriva_ml.dataset.aux_classes import DatasetSpec
 
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
+        ml = demo_catalog.ml
 
-        ml.add_term(vc.asset_type, "Test Model", description="Model")
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Workflow")
-
-        dataset_rid = dataset_test.dataset_description.dataset.dataset_rid
-        dataset_version = dataset_test.dataset_description.dataset.current_version
+        dataset_rid = demo_catalog.dataset_description.dataset.dataset_rid
+        dataset_version = demo_catalog.dataset_description.dataset.current_version
 
         workflow = ml.create_workflow(
             name="Summary Test Workflow",
