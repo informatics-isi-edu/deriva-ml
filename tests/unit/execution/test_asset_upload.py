@@ -619,6 +619,63 @@ class TestUpdateAssetExecutionTable:
 
         exe._ml_object.lookup_term.assert_called_once_with("My_Custom_Vocab", "Input")
 
+    @pytest.mark.parametrize("role", ["Input", "Output"])
+    def test_execution_link_row_carries_asset_role(self, role, tmp_path):
+        """The ``{Asset}_Execution`` row links asset and execution with ``Asset_Role=<role>``."""
+        type_file = tmp_path / "asset_type.jsonl"
+        type_file.write_text(json.dumps({"photo.jpg": ["Model_File"]}) + "\n")
+        exe = self._build_execution_mock()
+        asset = MagicMock()
+        asset.asset_rid = "ASSET-1"
+        asset.file_name = "photo.jpg"
+
+        update_asset_execution_table(
+            exe,
+            {"deriva-ml/Image": [asset]},
+            asset_role=role,
+            asset_role_vocab_term="Asset_Role",
+            input_file_tag="Input_File",
+            output_file_tag="Output_File",
+            asset_type_path_fn=lambda *_: type_file,
+        )
+
+        table_path = self._drill_to_table(exe, "deriva-ml", "Image_Execution")
+        link_call = table_path.insert.call_args_list[0]
+        assert link_call.args[0] == [{"Image": "ASSET-1", "Execution": "EX-1", "Asset_Role": role}]
+        assert link_call.kwargs == {"on_conflict_skip": True}
+
+    def test_input_branch_links_every_asset_table(self):
+        """Inputs spanning several asset tables get an ``_Execution`` link and a tag in each.
+
+        Regression guard: the Input branch once ``return``ed inside the loop
+        and stopped after the first table.
+        """
+        exe = self._build_execution_mock()
+
+        def fake_find_assoc(table_name, partner):
+            assoc = MagicMock()
+            assoc.schema.name = "deriva-ml"
+            assoc.name = f"{table_name}_{partner}"
+            return (assoc, table_name, partner)
+
+        exe._model.find_association.side_effect = fake_find_assoc
+        image, model = MagicMock(), MagicMock()
+        image.asset_rid, model.asset_rid = "ASSET-1", "ASSET-2"
+
+        update_asset_execution_table(
+            exe,
+            {"deriva-ml/Image": [image], "deriva-ml/Model": [model]},
+            asset_role="Input",
+            asset_role_vocab_term="Asset_Role",
+            input_file_tag="Input_File",
+            output_file_tag="Output_File",
+            asset_type_path_fn=lambda *_: Path("/never/called"),
+        )
+
+        tables = exe._ml_object.pathBuilder.return_value.schemas.__getitem__.return_value.tables
+        touched = [call.args[0] for call in tables.__getitem__.call_args_list]
+        assert sorted(touched) == ["Image_Asset_Type", "Image_Execution", "Model_Asset_Type", "Model_Execution"]
+
 
 # ---------------------------------------------------------------------------
 # asset_file_path — third sweep

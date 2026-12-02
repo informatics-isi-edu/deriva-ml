@@ -34,28 +34,27 @@ from deriva_ml import ExecAssetType, MLAsset
 from deriva_ml import MLVocab as vc  # noqa: N812
 from deriva_ml.execution.execution import Execution, ExecutionConfiguration
 
-
 # ---------------------------------------------------------------------------
 # Shared fixtures + helpers
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture
-def commit_workflow(test_ml):
+def commit_workflow(empty_ml):
     """Test workflow term + Workflow object, shared by all three tests."""
-    test_ml.add_term(
+    empty_ml.add_term(
         vc.workflow_type,
         "Test Workflow",
         description="for commit-lifecycle pinning tests",
     )
-    return test_ml.create_workflow(
+    return empty_ml.create_workflow(
         name="commit-lifecycle workflow",
         workflow_type="Test Workflow",
         description="commit-lifecycle pinning workflow",
     )
 
 
-def _make_pending_execution(test_ml, commit_workflow, label: str) -> tuple[Execution, str]:
+def _make_pending_execution(empty_ml, commit_workflow, label: str) -> tuple[Execution, str]:
     """Build an execution in status=Stopped with one staged output asset.
 
     Mirrors the "kernel finished its run, manifest has pending work"
@@ -69,7 +68,7 @@ def _make_pending_execution(test_ml, commit_workflow, label: str) -> tuple[Execu
         description=f"commit-lifecycle {label}",
         workflow=commit_workflow,
     )
-    exe = test_ml.create_execution(cfg)
+    exe = empty_ml.create_execution(cfg)
     with exe.execute() as inner:
         asset_path = inner.asset_file_path(
             MLAsset.execution_asset,
@@ -83,7 +82,7 @@ def _make_pending_execution(test_ml, commit_workflow, label: str) -> tuple[Execu
     return exe
 
 
-def _assert_full_lifecycle(test_ml, execution: Execution) -> None:
+def _assert_full_lifecycle(empty_ml, execution: Execution) -> None:
     """Assertion bundle shared by all three commit-path tests.
 
     Checks the end state every commit entry point is contracted to
@@ -94,13 +93,13 @@ def _assert_full_lifecycle(test_ml, execution: Execution) -> None:
     execution_rid = execution.execution_rid
 
     # 1. Catalog status = Uploaded.
-    catalog_row = test_ml._retrieve_rid(execution_rid)
+    catalog_row = empty_ml._retrieve_rid(execution_rid)
     assert catalog_row["Status"] == "Uploaded", (
         f"commit path must transition status to Uploaded; saw {catalog_row['Status']!r}"
     )
 
     # 2. Upload_Duration recorded in SQLite + mirrored to catalog.
-    store = test_ml.workspace.execution_state_store()
+    store = empty_ml.workspace.execution_state_store()
     sqlite_row = store.get_execution(execution_rid)
     assert sqlite_row["upload_duration"] is not None, (
         "Upload_Duration must be recorded in SQLite by the lifecycle bracket — "
@@ -121,7 +120,7 @@ def _assert_full_lifecycle(test_ml, execution: Execution) -> None:
     assert asset_paths, "commit must surface Execution_Asset rows for this execution"
 
     for asset_path in asset_paths:
-        asset = test_ml.lookup_asset(asset_path.asset_rid)
+        asset = empty_ml.lookup_asset(asset_path.asset_rid)
         tags = set(asset.asset_types)
 
         # Description written by ``_set_asset_descriptions`` — the
@@ -154,48 +153,48 @@ def _assert_full_lifecycle(test_ml, execution: Execution) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_inline_commit_produces_full_lifecycle(test_ml, commit_workflow):
+def test_inline_commit_produces_full_lifecycle(empty_ml, commit_workflow):
     """Path 1 — ``exe.commit_output_assets()`` called inline."""
-    exe = _make_pending_execution(test_ml, commit_workflow, "inline")
+    exe = _make_pending_execution(empty_ml, commit_workflow, "inline")
 
     exe.commit_output_assets()
 
-    _assert_full_lifecycle(test_ml, exe)
+    _assert_full_lifecycle(empty_ml, exe)
 
 
-def test_resumed_commit_produces_full_lifecycle(test_ml, commit_workflow):
+def test_resumed_commit_produces_full_lifecycle(empty_ml, commit_workflow):
     """Path 2 — ``ml.resume_execution(rid).commit_output_assets()``.
 
     Models the recovery-after-restart flow: a separate process built
     the execution, the running session ended, a fresh session resumes
     the execution and commits its pending outputs.
     """
-    exe = _make_pending_execution(test_ml, commit_workflow, "resumed")
+    exe = _make_pending_execution(empty_ml, commit_workflow, "resumed")
     rid = exe.execution_rid
 
     # Drop the live reference and resume via the registry — the
     # canonical pattern after a process crash or for the CLI use case.
-    resumed = test_ml.resume_execution(rid)
+    resumed = empty_ml.resume_execution(rid)
     resumed.commit_output_assets()
 
-    _assert_full_lifecycle(test_ml, resumed)
+    _assert_full_lifecycle(empty_ml, resumed)
 
 
-def test_batch_commit_produces_full_lifecycle(test_ml, commit_workflow):
+def test_batch_commit_produces_full_lifecycle(empty_ml, commit_workflow):
     """Path 3 — ``ml.commit_pending_executions(execution_rids=[rid])``.
 
     The CLI (``deriva-ml-upload``) is a thin wrapper around this
     method, so this test also pins the CLI path's end state via the
     same code path the CLI takes.
     """
-    exe = _make_pending_execution(test_ml, commit_workflow, "batch")
+    exe = _make_pending_execution(empty_ml, commit_workflow, "batch")
     rid = exe.execution_rid
 
-    report = test_ml.commit_pending_executions(execution_rids=[rid])
+    report = empty_ml.commit_pending_executions(execution_rids=[rid])
     assert report.total_failed == 0
     assert rid in report.execution_rids
 
     # Re-resume the execution so the assertion bundle reads the
     # current manifest view (the report carries counts, not paths).
-    resumed = test_ml.resume_execution(rid)
-    _assert_full_lifecycle(test_ml, resumed)
+    resumed = empty_ml.resume_execution(rid)
+    _assert_full_lifecycle(empty_ml, resumed)

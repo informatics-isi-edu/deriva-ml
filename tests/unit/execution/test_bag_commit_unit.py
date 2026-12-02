@@ -27,11 +27,17 @@ their full mock infrastructure is deferred.
 
 from __future__ import annotations
 
+import logging
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 from deriva_ml.asset.manifest import AssetEntry
+from deriva_ml.execution.execution import Execution
+from tests.helpers.rids import rid
 
 # ---------------------------------------------------------------------------
 # Lightweight mocks for bag_commit collaborators
@@ -769,3 +775,106 @@ def test_add_asset_rows_skips_missing_files(tmp_path, monkeypatch):
     image_rows = next(rows for t, rows in bb.add_rows_calls if t == "Image")
     assert len(image_rows) == 1
     assert image_rows[0]["RID"] == "ASSET-A"
+
+
+# ---------------------------------------------------------------------------
+# Upload staging layout (issue #178): scratch lives under ``upload/{rid}/``
+# ---------------------------------------------------------------------------
+
+
+def _make_mocked_execution(working_dir: Path, execution_rid: str) -> Execution:
+    """Build an :class:`Execution` with only what ``_bag_commit_upload`` touches before the bag steps.
+
+    Bypasses ``__init__`` (which needs a live ``DerivaML``) and stubs the
+    manifest and workspace collaborators; the bag-build/load steps are
+    patched at the call site by :func:`_patched_bag_steps`.
+
+    Args:
+        working_dir: Cache root to use as ``_working_dir``.
+        execution_rid: Placeholder RID for ``execution_rid``.
+
+    Returns:
+        A partly initialised execution.
+
+    Example:
+        >>> exe = _make_mocked_execution(Path("/tmp/w"), rid(1))  # doctest: +SKIP
+    """
+    exe = object.__new__(Execution)
+    exe._working_dir = working_dir
+    exe._logger = logging.getLogger(f"test.execution.{execution_rid}")
+    manifest = MagicMock()
+    manifest.pending_assets.return_value = {}
+    manifest_store = MagicMock()
+    manifest_store.list_pending_feature_records.return_value = []
+    exe._ml_object = MagicMock()
+    exe._ml_object.workspace.manifest_store.return_value = manifest_store
+    exe._manifest = manifest
+    exe._set_asset_descriptions = MagicMock()
+    exe.execution_rid = execution_rid
+    return exe
+
+
+@contextmanager
+def _patched_bag_steps(build):
+    """Patch the bag-commit collaborators that follow the staging-path step.
+
+    Args:
+        build: Replacement for ``build_execution_bag``; called with
+            ``(execution, bag_dir, progress_callback=...)``.
+
+    Yields:
+        None, with ``build_execution_bag``, ``load_execution_bag`` and
+        ``report_to_asset_map`` patched.
+
+    Example:
+        >>> with _patched_bag_steps(lambda e, d, **kw: d):  # doctest: +SKIP
+        ...     exe._bag_commit_upload()
+    """
+    report = SimpleNamespace(total_rows_inserted=0, table_stats={})
+    with (
+        patch("deriva_ml.execution.bag_commit.build_execution_bag", side_effect=build),
+        patch("deriva_ml.execution.bag_commit.load_execution_bag", return_value=report),
+        patch("deriva_ml.execution.bag_commit.report_to_asset_map", return_value={}),
+    ):
+        yield
+
+
+def test_bag_commit_upload_stages_under_upload_subdir(tmp_path: Path) -> None:
+    """The bag dir is ``working_dir/upload/{rid}/`` and the cache root gains only ``upload/``.
+
+    A regression to ``working_dir/commit-bag-{rid}/`` (or an ``upload-{rid}``
+    sibling) at the cache root fails here.
+    """
+    execution_rid = rid(1)
+    exe = _make_mocked_execution(tmp_path, execution_rid)
+    captured: dict[str, Path] = {}
+
+    def build(_execution, bag_dir: Path, *, progress_callback=None):
+        captured["bag_dir"] = Path(bag_dir)
+        Path(bag_dir).mkdir(parents=True, exist_ok=True)
+        return bag_dir
+
+    with _patched_bag_steps(build):
+        exe._bag_commit_upload()
+
+    assert captured["bag_dir"] == tmp_path / "upload" / execution_rid
+    assert {p.name for p in tmp_path.iterdir()} == {"upload"}
+
+
+def test_bag_commit_upload_wipes_stale_attempt(tmp_path: Path) -> None:
+    """A partial bag left at ``upload/{rid}/`` by a prior attempt is removed before the rebuild."""
+    execution_rid = rid(2)
+    exe = _make_mocked_execution(tmp_path, execution_rid)
+    stale_marker = tmp_path / "upload" / execution_rid / "STALE_MARKER"
+    stale_marker.parent.mkdir(parents=True)
+    stale_marker.write_text("stale")
+
+    def build(_execution, bag_dir: Path, *, progress_callback=None):
+        assert not Path(bag_dir).exists(), "stale bag dir was not removed before build_execution_bag"
+        Path(bag_dir).mkdir(parents=True)
+        return bag_dir
+
+    with _patched_bag_steps(build):
+        exe._bag_commit_upload()
+
+    assert not stale_marker.exists()

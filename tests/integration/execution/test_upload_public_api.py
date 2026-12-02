@@ -7,11 +7,12 @@ ADR-0009 unifies four legacy upload entry points (``Execution.upload_execution_o
 (``DerivaML.commit_pending_executions``). The CLI
 (``deriva-ml-upload``) is a thin wrapper around the batch method.
 
-These tests assert **end-state behavior** — that each entry point
-drives the full lifecycle bracket (status transition to ``Uploaded``,
-Upload_Duration recorded in SQLite, asset descriptions written) — not
-just delegation. The pre-ADR tests asserted delegation, which let two
-latent bugs survive:
+These tests assert **end-state behavior** — not just delegation. The
+inline, resumed and batch paths' full lifecycle end state (status
+``Uploaded``, Upload_Duration, asset descriptions, output role and tag)
+is pinned in ``test_commit_lifecycle.py``; this module covers the report
+shape, the CLI path and per-execution failure isolation. The pre-ADR
+tests asserted delegation, which let two latent bugs survive:
 
 * ``upload_outputs`` skipped descriptions + Upload_Duration silently
   (the wrapper called ``upload_pending`` which called
@@ -32,14 +33,14 @@ from __future__ import annotations
 from deriva_ml import MLVocab as vc
 
 
-def _make_workflow(test_ml, name: str):
+def _make_workflow(empty_ml, name: str):
     """Shared helper: ensure Test Workflow term + create Workflow object."""
-    test_ml.add_term(
+    empty_ml.add_term(
         vc.workflow_type,
         "Test Workflow",
         description="for commit_output_assets tests",
     )
-    return test_ml.create_workflow(
+    return empty_ml.create_workflow(
         name=name,
         workflow_type="Test Workflow",
         description="for commit_output_assets tests",
@@ -52,90 +53,42 @@ def _get_execution_status(ml, execution_rid: str) -> str:
     return row["Status"]
 
 
-def test_commit_output_assets_returns_upload_report(test_ml):
-    """``Execution.commit_output_assets`` returns an UploadReport, not a dict."""
+def test_commit_entry_points_return_upload_report(empty_ml):
+    """``Execution.commit_output_assets`` and ``DerivaML.commit_pending_executions`` return an UploadReport."""
     from deriva_ml.execution.upload_report import UploadReport
 
-    wf = _make_workflow(test_ml, "report shape")
-    exe = test_ml.create_execution(description="report-shape", workflow=wf)
-    exe.execution_start()
-    exe.execution_stop()
+    wf = _make_workflow(empty_ml, "report shape")
+    inline = empty_ml.create_execution(description="report-shape", workflow=wf)
+    batch = empty_ml.create_execution(description="batch-shape", workflow=wf)
+    for exe in (inline, batch):
+        exe.execution_start()
+        exe.execution_stop()
 
-    report = exe.commit_output_assets()
+    report = inline.commit_output_assets()
     assert isinstance(report, UploadReport)
-    assert report.execution_rids == [exe.execution_rid]
+    assert report.execution_rids == [inline.execution_rid]
     assert report.total_failed == 0
     assert report.errors == []
 
-
-def test_commit_output_assets_drives_full_lifecycle(test_ml):
-    """End-state: status=Uploaded, Upload_Duration set in SQLite."""
-    wf = _make_workflow(test_ml, "full lifecycle")
-    exe = test_ml.create_execution(description="lifecycle", workflow=wf)
-    exe.execution_start()
-    exe.execution_stop()
-
-    exe.commit_output_assets()
-
-    # Catalog-side status transitioned to Uploaded.
-    assert _get_execution_status(test_ml, exe.execution_rid) == "Uploaded"
-
-    # SQLite registry got Upload_Duration recorded.
-    store = test_ml.workspace.execution_state_store()
-    row = store.get_execution(exe.execution_rid)
-    assert row["upload_duration"] is not None, (
-        "Upload_Duration must be recorded by commit_output_assets — "
-        "the lifecycle bracket is the only path that writes it"
-    )
-
-
-def test_commit_pending_executions_returns_upload_report(test_ml):
-    """``DerivaML.commit_pending_executions`` returns an UploadReport."""
-    from deriva_ml.execution.upload_report import UploadReport
-
-    wf = _make_workflow(test_ml, "batch shape")
-    exe = test_ml.create_execution(description="batch-shape", workflow=wf)
-    exe.execution_start()
-    exe.execution_stop()
-
-    report = test_ml.commit_pending_executions(execution_rids=[exe.execution_rid])
+    report = empty_ml.commit_pending_executions(execution_rids=[batch.execution_rid])
     assert isinstance(report, UploadReport)
-    assert report.execution_rids == [exe.execution_rid]
+    assert report.execution_rids == [batch.execution_rid]
     assert report.total_failed == 0
 
 
-def test_commit_pending_executions_drives_full_lifecycle(test_ml):
-    """Batch path: status=Uploaded, Upload_Duration recorded — same as inline."""
-    wf = _make_workflow(test_ml, "batch lifecycle")
-    exe = test_ml.create_execution(description="batch-lifecycle", workflow=wf)
-    exe.execution_start()
-    exe.execution_stop()
-
-    test_ml.commit_pending_executions(execution_rids=[exe.execution_rid])
-
-    assert _get_execution_status(test_ml, exe.execution_rid) == "Uploaded"
-
-    store = test_ml.workspace.execution_state_store()
-    row = store.get_execution(exe.execution_rid)
-    assert row["upload_duration"] is not None, (
-        "Batch path must drive the same lifecycle bracket as inline — "
-        "if Upload_Duration is null here, the two paths have drifted"
-    )
-
-
-def test_cli_path_drives_full_lifecycle(test_ml, monkeypatch):
+def test_cli_path_drives_full_lifecycle(empty_ml, monkeypatch):
     """CLI path produces the same end state as the in-process callers."""
     from deriva_ml.cli import upload as upload_cli
 
-    wf = _make_workflow(test_ml, "cli lifecycle")
-    exe = test_ml.create_execution(description="cli-lifecycle", workflow=wf)
+    wf = _make_workflow(empty_ml, "cli lifecycle")
+    exe = empty_ml.create_execution(description="cli-lifecycle", workflow=wf)
     exe.execution_start()
     exe.execution_stop()
 
     monkeypatch.setattr(
         upload_cli,
         "_construct_ml",
-        lambda host, catalog, mode: test_ml,
+        lambda host, catalog, mode: empty_ml,
     )
 
     rc = upload_cli.main(
@@ -152,21 +105,21 @@ def test_cli_path_drives_full_lifecycle(test_ml, monkeypatch):
 
     # CLI path drives the same lifecycle bracket — the historical bug
     # was that CLI-uploaded executions stayed Stopped forever.
-    assert _get_execution_status(test_ml, exe.execution_rid) == "Uploaded"
+    assert _get_execution_status(empty_ml, exe.execution_rid) == "Uploaded"
 
-    store = test_ml.workspace.execution_state_store()
+    store = empty_ml.workspace.execution_state_store()
     row = store.get_execution(exe.execution_rid)
     assert row["upload_duration"] is not None
 
 
-def test_batch_isolates_per_execution_failures(test_ml, monkeypatch):
+def test_batch_isolates_per_execution_failures(empty_ml, monkeypatch):
     """A failure on exe B does not skip exe A; both outcomes in the report."""
     from deriva_ml.core.exceptions import DerivaMLException
     from deriva_ml.execution.execution import Execution
 
-    wf = _make_workflow(test_ml, "batch isolate")
-    exe_ok = test_ml.create_execution(description="ok", workflow=wf)
-    exe_fail = test_ml.create_execution(description="fail", workflow=wf)
+    wf = _make_workflow(empty_ml, "batch isolate")
+    exe_ok = empty_ml.create_execution(description="ok", workflow=wf)
+    exe_fail = empty_ml.create_execution(description="fail", workflow=wf)
     exe_ok.execution_start()
     exe_ok.execution_stop()
     exe_fail.execution_start()
@@ -181,7 +134,7 @@ def test_batch_isolates_per_execution_failures(test_ml, monkeypatch):
 
     monkeypatch.setattr(Execution, "commit_output_assets", _fake_commit)
 
-    report = test_ml.commit_pending_executions(execution_rids=[exe_ok.execution_rid, exe_fail.execution_rid])
+    report = empty_ml.commit_pending_executions(execution_rids=[exe_ok.execution_rid, exe_fail.execution_rid])
 
     assert report.total_failed == 1
     assert report.total_uploaded >= 0

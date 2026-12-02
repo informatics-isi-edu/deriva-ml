@@ -22,26 +22,39 @@ must be revisited and these tests fail loudly.
 
 from __future__ import annotations
 
-import os
+from collections.abc import Iterator
 
 import pytest
 import requests
 
-requires_catalog = pytest.mark.skipif(
-    not os.environ.get("DERIVA_HOST"),
-    reason="lease idempotency contract tests require DERIVA_HOST",
-)
+from deriva_ml import DerivaML
 
 
-@requires_catalog
-def test_lease_table_has_composite_rcb_id_unique_key(test_ml):
+@pytest.fixture(scope="module")
+def lease_ml(ground_states, tmp_path_factory) -> Iterator[DerivaML]:
+    """A ``DerivaML`` on one module-private ``empty`` catalog.
+
+    The tests only add lease rows under fresh UUID tokens and read the lease
+    table's model, so they can share a catalog without affecting each other.
+
+    Yields:
+        The catalog's ``DerivaML``; the catalog is deleted at module teardown.
+    """
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("rid-lease"))
+    try:
+        yield lease.ml
+    finally:
+        ground_states.release(lease)
+
+
+def test_lease_table_has_composite_rcb_id_unique_key(lease_ml):
     """ERMrest_RID_Lease must carry a unique key on (RCB, ID).
 
     ``ID`` alone must NOT be the unique key — the guarantee is
     per-client. This pins the exact model fact the reconcile-retry
     relies on.
     """
-    model = test_ml.catalog.getCatalogModel()
+    model = lease_ml.catalog.getCatalogModel()
     lease = model.schemas["public"].tables["ERMrest_RID_Lease"]
 
     unique_col_sets = {frozenset(c.name for c in key.unique_columns) for key in lease.keys}
@@ -56,8 +69,7 @@ def test_lease_table_has_composite_rcb_id_unique_key(test_ml):
     )
 
 
-@requires_catalog
-def test_duplicate_lease_post_conflicts(test_ml):
+def test_duplicate_lease_post_conflicts(lease_ml):
     """Re-POSTing the same token (same client) conflicts.
 
     Proves the idempotency mechanism the retry defends against: a
@@ -68,17 +80,16 @@ def test_duplicate_lease_post_conflicts(test_ml):
     token = generate_lease_token()
     body = [{"ID": token}]
     # First POST lands.
-    first = test_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=body).json()
+    first = lease_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=body).json()
     assert len(first) == 1
     # Second identical POST (same RCB, same ID) must conflict.
     with pytest.raises(requests.HTTPError) as ei:
-        test_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=body)
+        lease_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=body)
     assert ei.value.response is not None
     assert ei.value.response.status_code == 409
 
 
-@requires_catalog
-def test_reconcile_recovers_leased_rid_after_landed_post(test_ml):
+def test_reconcile_recovers_leased_rid_after_landed_post(lease_ml):
     """A landed POST is fully recoverable by the reconcile query.
 
     Simulates the lost-response case: the POST succeeded server-side
@@ -92,19 +103,18 @@ def test_reconcile_recovers_leased_rid_after_landed_post(test_ml):
     )
 
     token = generate_lease_token()
-    posted = test_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=[{"ID": token}]).json()
+    posted = lease_ml.catalog.post("/entity/public:ERMrest_RID_Lease", json=[{"ID": token}]).json()
     assert len(posted) == 1
     leased_rid = posted[0]["RID"]
 
-    rcb = _client_rcb(test_ml.catalog)
-    recovered = _fetch_landed_leases(test_ml.catalog, [token], rcb=rcb)
+    rcb = _client_rcb(lease_ml.catalog)
+    recovered = _fetch_landed_leases(lease_ml.catalog, [token], rcb=rcb)
     assert recovered.get(token) == leased_rid, (
         "reconcile query failed to recover a landed lease token → RID; the retry would incorrectly re-POST it."
     )
 
 
-@requires_catalog
-def test_post_lease_batch_is_idempotent_end_to_end(test_ml):
+def test_post_lease_batch_is_idempotent_end_to_end(lease_ml):
     """Calling post_lease_batch twice with the same tokens is safe.
 
     Second call reconciles the already-landed tokens instead of
@@ -117,14 +127,14 @@ def test_post_lease_batch_is_idempotent_end_to_end(test_ml):
     )
 
     tokens = [generate_lease_token() for _ in range(3)]
-    first = post_lease_batch(catalog=test_ml.catalog, tokens=tokens)
+    first = post_lease_batch(catalog=lease_ml.catalog, tokens=tokens)
     assert set(first.keys()) == set(tokens)
 
     # Second call with the same tokens: a blind re-POST would 409, but
     # the reconcile path recovers every RID. Force the reconcile branch
     # by clearing nothing — post_lease_batch will POST, hit 409 (a
     # transient status), then reconcile and return the same RIDs.
-    second = post_lease_batch(catalog=test_ml.catalog, tokens=tokens)
+    second = post_lease_batch(catalog=lease_ml.catalog, tokens=tokens)
     assert second == first, (
         "post_lease_batch was not idempotent across repeated calls with "
         "the same tokens; reconcile-retry did not recover the RIDs."
