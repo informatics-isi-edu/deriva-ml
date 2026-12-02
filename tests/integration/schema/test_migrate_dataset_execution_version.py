@@ -10,13 +10,13 @@ These tests exercise the live-catalog migration that makes
    by that execution), and
 3. best-effort backfill the consumed version on the surviving input rows.
 
-The tests run against a live catalog (``DERIVA_HOST``, default ``localhost``),
-seeding the exact pre-migration shape with the public DerivaML write path
-(``create_dataset`` for output edges, ``add_input_dataset`` for input edges)
-plus a couple of direct ``pathBuilder`` inserts where that is the cleanest way
-to build a legacy shape. They are gated ``@pytest.mark.integration`` and rely
-on the suite-wide ``DERIVA_ML_ALLOW_DIRTY=true`` for workflow creation in a
-dirty repo.
+Every test gets its own private ``empty`` catalog (``empty_ml``), so the tests
+that strip the ``Dataset_Version`` column to recreate a legacy catalog cannot
+affect one another. The exact pre-migration shape is seeded with the public
+DerivaML write path (``create_dataset`` for output edges, ``add_input_dataset``
+for input edges) plus a couple of direct ``pathBuilder`` inserts where that is
+the cleanest way to build a legacy shape. They rely on the suite-wide
+``DERIVA_ML_ALLOW_DIRTY=true`` for workflow creation in a dirty repo.
 
 Run with::
 
@@ -166,35 +166,28 @@ def _seed_input_edge_with_config(ml, dataset_rid: str, version: str) -> str:
     # input edge. Reset it to NULL to reproduce the legacy edge whose version is
     # recoverable only from configuration.json (the state step3 backfills).
     #
-    # The shared session catalog may currently be in the pre-Task-1 (legacy)
-    # shape with the column dropped (an earlier dry-run test leaves it dropped).
-    # When the column is absent there is nothing to reset — the edge is already
-    # in the legacy NULL-version shape — so guard on column presence to avoid a
-    # write against a non-existent column.
-    if _has_version_column(ml.catalog):
-        de = ml.pathBuilder().schemas[ML_SCHEMA].Dataset_Execution
-        in_rows = [
-            r
-            for r in de.entities().fetch()
-            if r["Execution"] == exe.execution_rid and r["Dataset"] == dataset_rid and r.get("Dataset_Version")
-        ]
-        if in_rows:
-            de.update([{"RID": r["RID"], "Dataset_Version": None} for r in in_rows])
+    de = ml.pathBuilder().schemas[ML_SCHEMA].Dataset_Execution
+    in_rows = [
+        r
+        for r in de.entities().fetch()
+        if r["Execution"] == exe.execution_rid and r["Dataset"] == dataset_rid and r.get("Dataset_Version")
+    ]
+    assert in_rows, "the config-declared input edge should have been given a Dataset_Version at init"
+    de.update([{"RID": r["RID"], "Dataset_Version": None} for r in in_rows])
     return exe.execution_rid
 
 
 @pytest.fixture()
-def seeded_ml(test_ml):
+def seeded_ml(empty_ml):
     """A clean ML instance with the vocab terms the seed helpers need."""
-    test_ml.add_term(MLVocab.workflow_type, "Test Workflow", description="Test workflow")
-    test_ml.add_term(MLVocab.dataset_type, "TestDS", description="Test dataset type")
-    return test_ml
+    empty_ml.add_term(MLVocab.workflow_type, "Test Workflow", description="Test workflow")
+    empty_ml.add_term(MLVocab.dataset_type, "TestDS", description="Test dataset type")
+    return empty_ml
 
 
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
-@pytest.mark.integration
 def test_check_preconditions_reports_column_and_count(seeded_ml):
     """check_preconditions reports column presence and the row count."""
     ml = seeded_ml
@@ -205,10 +198,9 @@ def test_check_preconditions_reports_column_and_count(seeded_ml):
     info = migrate.check_preconditions(catalog, ML_SCHEMA)
     assert info["has_column"] is True  # fresh (post-Task-1) catalog
     assert info["row_count"] == len(_dataset_execution_rows(catalog))
-    assert info["row_count"] >= 2  # one output edge + one input edge
+    assert info["row_count"] == 2  # one output edge + one input edge
 
 
-@pytest.mark.integration
 def test_step1_adds_column_when_missing(seeded_ml):
     """On a legacy catalog (no column), step1 adds the nullable FK column."""
     ml = seeded_ml
@@ -232,7 +224,6 @@ def test_step1_adds_column_when_missing(seeded_ml):
     assert "Dataset_Version" in fk_targets
 
 
-@pytest.mark.integration
 def test_step1_skips_when_present(seeded_ml):
     """step1 is a no-op when the column already exists (idempotent)."""
     ml = seeded_ml
@@ -243,7 +234,6 @@ def test_step1_skips_when_present(seeded_ml):
     assert _has_version_column(catalog) is True
 
 
-@pytest.mark.integration
 def test_output_rows_deleted_input_rows_survive(seeded_ml):
     """Output edges are deleted from Dataset_Execution; input edges survive."""
     ml = seeded_ml
@@ -264,7 +254,8 @@ def test_output_rows_deleted_input_rows_survive(seeded_ml):
     assert (out_ds, out_exec) not in after_pairs
     # The input edge (consumed, not authored) survives.
     assert (out_ds, in_exec) in after_pairs
-    assert result["output_rows_deleted"] >= 1
+    assert result["output_rows_deleted"] == 1
+    assert len(after) == 1  # only the input edge is left
 
     # Output provenance is preserved in Dataset_Version.Execution.
     pb = catalog.getPathBuilder()
@@ -273,7 +264,6 @@ def test_output_rows_deleted_input_rows_survive(seeded_ml):
     assert (out_ds, out_exec) in authored
 
 
-@pytest.mark.integration
 def test_idempotent(seeded_ml):
     """A second run reports nothing added and nothing deleted."""
     ml = seeded_ml
@@ -282,14 +272,13 @@ def test_idempotent(seeded_ml):
     _seed_input_edge(ml, out_ds)
 
     first = migrate.run_migration(catalog, ML_SCHEMA, dry_run=False)
-    assert first["output_rows_deleted"] >= 1
+    assert first["output_rows_deleted"] == 1
 
     second = migrate.run_migration(catalog, ML_SCHEMA, dry_run=False)
     assert second["columns_added"] == 0
     assert second["output_rows_deleted"] == 0
 
 
-@pytest.mark.integration
 def test_dry_run_makes_no_changes(seeded_ml):
     """--dry-run leaves the catalog identical (preconditions unchanged)."""
     ml = seeded_ml
@@ -307,10 +296,11 @@ def test_dry_run_makes_no_changes(seeded_ml):
     assert before["has_column"] is False  # still legacy shape
     # Dry-run still reports what it *would* do.
     assert result["columns_added"] == 1
-    assert result["output_rows_deleted"] >= 1
+    assert result["output_rows_deleted"] == 1
+    # And the rows are all still there: the run was a dry run.
+    assert len(_dataset_execution_rows(catalog)) == 2
 
 
-@pytest.mark.integration
 def test_step3_backfills_input_version_from_config(seeded_ml, tmp_path):
     """Best-effort backfill fills Dataset_Version for an input edge whose
     execution recorded the consumed version in its configuration.json.
@@ -346,7 +336,6 @@ def test_step3_backfills_input_version_from_config(seeded_ml, tmp_path):
     assert in_rows[0].get("Dataset_Version") == target_dv_rid
 
 
-@pytest.mark.integration
 def test_dry_run_does_not_backfill_when_column_present(seeded_ml, tmp_path):
     """With the column already present and a resolvable config, --dry-run
     reports the would-fill count but performs no write to Dataset_Version."""
@@ -371,7 +360,6 @@ def test_dry_run_does_not_backfill_when_column_present(seeded_ml, tmp_path):
     assert in_rows[0].get("Dataset_Version") is None
 
 
-@pytest.mark.integration
 def test_backfill_only_runs_backfill_past_short_circuit(seeded_ml, tmp_path):
     """``migrate(..., backfill_only=True)`` backfills NULL-version input rows on an
     already-structurally-migrated catalog, where a normal run would short-circuit.
@@ -412,16 +400,17 @@ def test_backfill_only_runs_backfill_past_short_circuit(seeded_ml, tmp_path):
     assert filled.get("Dataset_Version") == target_dv_rid
 
 
-# NOTE: the column-absent error path (backfill_only=True with no Dataset_Version
-# column -> returns False) is not unit-tested here. A freshly-created catalog is
-# born WITH the column (create_schema.py adds it); a column-absent state only
-# arises transiently if a prior test drops it (reset() clears data, not schema),
-# which is order-dependent and not reliable to depend on -- so a robust test would
-# need a deliberate column-drop dance. The guard is a trivial
-# `if not info["has_column"]: return False`, verified by inspection instead.
+def test_backfill_only_requires_the_column(seeded_ml):
+    """``backfill_only=True`` on a legacy catalog (no column) refuses and changes nothing."""
+    catalog = seeded_ml.catalog
+    _drop_version_column_if_present(catalog)
+
+    ok = migrate.migrate(catalog.deriva_server.server, catalog.catalog_id, ML_SCHEMA, dry_run=False, backfill_only=True)
+
+    assert ok is False
+    assert _has_version_column(catalog) is False
 
 
-@pytest.mark.integration
 def test_backfill_only_does_not_add_columns_or_delete_rows(seeded_ml):
     """``backfill_only=True`` must not run Step 1 (add column) or Step 2 (delete output rows)."""
     ml = seeded_ml
