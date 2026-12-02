@@ -26,13 +26,13 @@ live catalog is marked `integration` automatically (`tests/conftest.py`), so
 unit tier CI runs on every PR (`.github/workflows/tests.yml`). Areas move
 into `tests/unit/<area>/` (no server; collection fails if a test there
 requests a catalog fixture) and `tests/integration/<area>/` one at a time;
-`dataset`, `execution`, `feature`, `model`, `core`, `schema` and `catalog` have moved, the rest still live in `tests/<area>/`. New tests go in
+`dataset`, `execution`, `feature`, `model`, `core`, `schema`, `catalog` and `experiment` have moved, the rest still live in `tests/<area>/`. New tests go in
 the two-tier layout. Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
 so a `DERIVA_HOST` exported for eye-ai can never be hit.
 
-**Running long test suites**: The integration tier takes about 28 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
+**Running long test suites**: The integration tier takes about 27 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
 1. **Run test subsets incrementally** rather than the full suite at once:
    ```bash
    # Unit tier + doctests (no catalog needed, ~1 minute)
@@ -44,7 +44,7 @@ so a `DERIVA_HOST` exported for eye-ai can never be hit.
    # Execution tests (needs a local server, ~5 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/integration/execution -q
 
-   # Remaining integration tests (~9 minutes)
+   # Remaining integration tests (~8 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/integration/dataset --ignore=tests/integration/execution -q
    ```
    An interrupted run leaves its catalogs and template databases behind; the next run's session start purges them.
