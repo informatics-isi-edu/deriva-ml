@@ -525,11 +525,6 @@ class TestStratifiedSplit:
 
         # All returned indices should point to non-null rows
         all_idx = np.concatenate([result["Training"], result["Testing"]])
-        original_df = pd.DataFrame(
-            {
-                "label": ["A"] * 40 + ["B"] * 40 + [None] * 20,
-            }
-        )
         # Indices are into the filtered df, so they should all be < 80
         assert all(0 <= i < 80 for i in all_idx)
 

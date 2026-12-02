@@ -1,10 +1,3 @@
-from pprint import pformat
-
-try:
-    from icecream import ic
-except ImportError:
-    ic = lambda *a, **kw: None
-
 from deriva_ml import BuiltinTypes, ColumnDefinition, MLVocab, TableDefinition
 from deriva_ml.dataset.aux_classes import DatasetVersion, VersionPart
 from deriva_ml.execution.execution import ExecutionConfiguration
@@ -61,7 +54,7 @@ class TestDatasetVersion:
             version=DatasetVersion(1, 0, 0),
         )
         assert 1 == len(dataset.dataset_history())
-        v1 = dataset._increment_dataset_version(component=VersionPart.minor)
+        dataset._increment_dataset_version(component=VersionPart.minor)
         assert 2 == len(dataset.dataset_history())
 
     def test_dataset_version(self, demo_catalog, tmp_path):
@@ -73,7 +66,6 @@ class TestDatasetVersion:
             for nested_description in dataset_description.members.get("Dataset", [])
             for dataset in nested_description.member_rids.get("Dataset", [])
         ]
-        ic(datasets)
         _versions = {
             "d0": dataset_description.dataset.current_version,
             "d1": [ds.current_version for ds in nested_datasets],
@@ -88,8 +80,6 @@ class TestDatasetVersion:
             "d1": [ds.current_version for ds in nested_datasets],
             "d2": [ds.current_version for ds in datasets],
         }
-        ic(_versions)
-        ic(new_versions)
         assert new_versions["d0"].major == 2
         assert new_versions["d2"][0].major == 2
 

@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -43,13 +44,16 @@ TEMPLATE_PREFIX = "dmltest_tpl_"
 """Prefix of the session-private template databases."""
 
 STALE_AFTER = timedelta(hours=12)
-"""Leftovers from other sessions older than this are purged at session start."""
+"""Leftovers from other sessions older than this are purged at session start,
+even if their process id has been reused."""
 
 PG_CONTAINER_ENV = "DERIVA_TEST_PG_CONTAINER"
 RESET_BACKEND_ENV = "DERIVA_TEST_RESET"
 
 _CATALOG_ID = re.compile(r"^\d+$")
-_TEMPLATE_NAME = re.compile(rf"^{TEMPLATE_PREFIX}[a-z]+_(\d{{14}})_\d+$")
+_SESSION_TOKEN = re.compile(r"(\d{14})_(\d+)")
+_TEMPLATE_NAME = re.compile(rf"^{TEMPLATE_PREFIX}[a-z]+_(\d{{14}}_\d+)$")
+_CATALOG_DESCRIPTION = re.compile(r"^deriva-ml test session (\d{14}_\d+)$")
 
 
 class TestServerUnavailableError(RuntimeError):
@@ -102,9 +106,11 @@ def template_name(state: str, token: str) -> str:
 
 
 def session_token(now: datetime | None = None, pid: int | None = None) -> str:
-    """Return a token that names this session's templates: UTC timestamp + PID.
+    """Return a token that names this session's templates and catalogs: UTC timestamp + PID.
 
-    The timestamp lets a later session recognise stale templates by age.
+    A later session uses the PID to recognise leftovers of a session that
+    exited without cleaning up (Ctrl-C, crash), and the timestamp to expire
+    leftovers whose PID has since been reused.
 
     Args:
         now: Override the clock (tests).
@@ -121,31 +127,86 @@ def session_token(now: datetime | None = None, pid: int | None = None) -> str:
     return f"{now:%Y%m%d%H%M%S}_{os.getpid() if pid is None else pid}"
 
 
-def template_is_stale(name: str, now: datetime | None = None) -> bool:
-    """Return True if ``name`` is a template database older than :data:`STALE_AFTER`.
+def pid_alive(pid: int) -> bool:
+    """Return True if a process with ``pid`` exists on this machine.
+
+    Args:
+        pid: Process id.
+
+    Returns:
+        False only when no such process exists.
+
+    Example:
+        >>> pid_alive(os.getpid())
+        True
+    """
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def session_is_over(token: str, now: datetime | None = None, alive: Callable[[int], bool] = pid_alive) -> bool:
+    """Return True if the test session that issued ``token`` has ended.
+
+    A session is over when its process is gone, or when it is older than
+    :data:`STALE_AFTER` (its PID may have been reused since). Test sessions
+    run on the machine that hosts the Postgres container (they reach it with
+    ``docker exec``), so a PID check is meaningful.
+
+    Args:
+        token: A :func:`session_token`.
+        now: Override the clock (tests).
+        alive: Override the PID check (tests).
+
+    Returns:
+        True if the session is over; False for a live session or a string
+        that is not a token.
+
+    Example:
+        >>> now = datetime(2026, 12, 2, 12, 0, 0, tzinfo=timezone.utc)
+        >>> session_is_over("20261202110000_7", now, alive=lambda pid: True)
+        False
+        >>> session_is_over("20261202110000_7", now, alive=lambda pid: False)
+        True
+        >>> session_is_over("20261201000000_7", now, alive=lambda pid: True)
+        True
+        >>> session_is_over("not-a-token", now, alive=lambda pid: False)
+        False
+    """
+    m = _SESSION_TOKEN.fullmatch(token)
+    if not m:
+        return False
+    created = datetime.strptime(m.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    return (now or datetime.now(timezone.utc)) - created > STALE_AFTER or not alive(int(m.group(2)))
+
+
+def template_is_stale(name: str, now: datetime | None = None, alive: Callable[[int], bool] = pid_alive) -> bool:
+    """Return True if ``name`` is a template database left by a session that is over.
 
     Args:
         name: A database name.
         now: Override the clock (tests).
+        alive: Override the PID check (tests).
 
     Returns:
-        True only for well-formed ``dmltest_tpl_*`` names whose timestamp is
-        older than the cutoff; False for anything else.
+        True only for well-formed ``dmltest_tpl_*`` names whose session is
+        over (see :func:`session_is_over`); False for anything else.
 
     Example:
         >>> now = datetime(2026, 12, 2, 12, 0, 0, tzinfo=timezone.utc)
-        >>> template_is_stale("dmltest_tpl_demo_20261201000000_7", now)
+        >>> template_is_stale("dmltest_tpl_demo_20261202110000_7", now, alive=lambda pid: False)
         True
-        >>> template_is_stale("dmltest_tpl_demo_20261202110000_7", now)
+        >>> template_is_stale("dmltest_tpl_demo_20261202110000_7", now, alive=lambda pid: True)
         False
-        >>> template_is_stale("_ermrest_catalog_1", now)
+        >>> template_is_stale("_ermrest_catalog_1", now, alive=lambda pid: False)
         False
     """
     m = _TEMPLATE_NAME.match(name)
-    if not m:
-        return False
-    created = datetime.strptime(m.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-    return (now or datetime.now(timezone.utc)) - created > STALE_AFTER
+    return bool(m) and session_is_over(m.group(1), now, alive)
 
 
 @dataclass
@@ -434,20 +495,28 @@ class DerivaTestServer:
     # -- cleanup --------------------------------------------------------------
 
     def cleanup_stale(self) -> None:
-        """Purge what crashed sessions left: stale templates and stale test catalogs."""
+        """Purge what ended sessions left: their templates and their test catalogs.
+
+        A session is over when its process has exited (interrupted or crashed
+        runs) or it is older than :data:`STALE_AFTER`; deleted test catalogs
+        are always purged. Catalogs of sessions still running are left alone.
+        """
         assert self.pg is not None
         for name in self.pg.run(f"SELECT datname FROM pg_database WHERE datname LIKE '{TEMPLATE_PREFIX}%'").split():
             if template_is_stale(name):
                 logger.info("dropping stale template %s", name)
                 self.pg.drop_template(name)
         cutoff = int(STALE_AFTER.total_seconds())
-        stale = self.pg.run(
-            f"SELECT id FROM ermrest.registry WHERE name = '{TEST_CATALOG_NAME}' AND is_catalog "
-            f"AND (deleted_on IS NOT NULL OR \"RCT\" < now() - interval '{cutoff} seconds')",
+        rows = self.pg.run(
+            'SELECT id, deleted_on IS NOT NULL OR "RCT" < now() - interval '
+            f"'{cutoff} seconds', coalesce(description, '') FROM ermrest.registry "
+            f"WHERE name = '{TEST_CATALOG_NAME}' AND is_catalog",
             db="ermrest",
-        ).split()
-        for cid in stale:
-            if _CATALOG_ID.match(cid):
+        ).splitlines()
+        for row in filter(None, rows):
+            cid, expired, description = row.split("|", 2)
+            token = _CATALOG_DESCRIPTION.match(description)
+            if _CATALOG_ID.match(cid) and (expired == "t" or (token and session_is_over(token.group(1)))):
                 logger.info("purging stale test catalog %s", cid)
                 self._purge(cid)
 

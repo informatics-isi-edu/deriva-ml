@@ -8,11 +8,6 @@ Cache behaviour (hits, warming, invalidation, per-version databases) is in
 
 from pathlib import Path
 
-try:
-    from icecream import ic
-except ImportError:
-    ic = lambda *a, **kw: None
-
 from deriva_ml import DerivaML, MLVocab, TableDefinition
 from deriva_ml.dataset.aux_classes import DatasetSpec, VersionPart
 from deriva_ml.dataset.dataset import DatasetBag
@@ -38,7 +33,6 @@ class TestDatasetDownload:
         assert {r for r in bag.model.bag_rids.keys()} == {r.dataset_rid for r in reference_datasets}
 
         # Now look at each dataset to see if they line up.
-        ic("checking elements")
         db_catalog = DerivaMLBagView(bag.model)
         # Sort reference_datasets by RID to ensure deterministic iteration order
         for ds in sorted(reference_datasets, key=lambda d: d.dataset_rid):
