@@ -12,7 +12,7 @@ from deriva_ml.core.exceptions import DerivaMLDenormalizeAmbiguousPath
 
 
 def test_prepare_wide_table_emits_membership_and_fk_routes(demo_catalog_planner):
-    """The demo schema reaches Image two ways:
+    """The demo schema reaches Image by membership and by FK, among others:
       - Dataset -> Dataset_Image -> Image              (membership)
       - Dataset -> Dataset_Subject -> Subject -> Image (FK-reachable)
     Both must appear as separate join_tables entries so the consumer unions them.
@@ -36,36 +36,35 @@ def test_only_row_per_element_drives_routes(demo_catalog_planner):
     every ``Dataset -> ... -> endpoint`` route, ``_prepare_wide_table`` keyed
     one ``join_tables`` entry per *endpoint* — including non-``row_per``
     include-tables. The consumer SELECTs the full column set for every route,
-    so a ``Subject#*`` route (which never joins ``Image``) cross-joins
+    so an ``Observation#*`` route (which never joins ``Image``) cross-joins
     ``Image``'s columns and produces a cartesian product.
 
-    For ``[Image, Subject]`` the sink auto-infers to ``Image`` (Image is
-    downstream of Subject via ``Image.Subject``). ``Subject``'s columns must be
-    HOISTED into the ``Image#*`` routes' shared subtree, not emitted as their
-    own row-driving routes. So every ``join_tables`` key must name the
-    ``row_per`` element ``Image`` — zero ``Subject#`` routes.
+    For ``[Image, Observation]`` the sink auto-infers to ``Image`` (Image is
+    downstream of Observation via ``Image.Observation``). ``Observation``'s
+    columns must be HOISTED into the ``Image#*`` routes' shared subtree, not
+    emitted as their own row-driving routes. So every ``join_tables`` key must
+    name the ``row_per`` element ``Image`` — zero ``Observation#`` routes.
 
-    (The live-catalog analog is ``[Image, Observation]`` on the demo catalog,
-    where ``Image.Observation`` plays the role ``Image.Subject`` plays here;
-    pinned end-to-end in ``tests/integration/dataset/test_denormalize.py``.)
+    (``[Image, Subject]`` would not do here: the demo schema reaches Subject
+    from Image directly and through Observation, a path ambiguity the planner
+    rejects. The same request is pinned end-to-end in
+    ``tests/integration/dataset/test_denormalize.py``.)
     """
     planner, dataset_stub, dataset_rid = demo_catalog_planner
-    # row_per auto-infers to Image (furthest-downstream of the pair, via Image.Subject).
-    join_tables, _cols, _multi = planner._prepare_wide_table(
-        dataset_stub, dataset_rid, ["Image", "Subject"]
-    )
+    # row_per auto-infers to Image (furthest-downstream of the pair, via Image.Observation).
+    join_tables, _cols, _multi = planner._prepare_wide_table(dataset_stub, dataset_rid, ["Image", "Observation"])
     # Keys are "{element}#{route_index}"; the element prefix is the part before "#".
     elements = {key.split("#", 1)[0] for key in join_tables}
     assert elements == {"Image"}, (
         "only the row_per element (Image) may drive rows; a non-row_per route "
         f"would cross-join the full column set. Got route elements: {sorted(elements)}"
     )
-    # Every retained Image route must still cover Subject (so its columns are
-    # hoisted, not dropped) — the FK-reachable union must not lose data.
+    # Every retained Image route must still cover Observation (so its columns
+    # are hoisted, not dropped) — the FK-reachable union must not lose data.
     for key, (path, _jc, _jt) in join_tables.items():
-        assert "Subject" in path, (
-            f"route {key} dropped Subject from its join path {path}; "
-            "Subject columns would be NULL instead of hoisted"
+        assert "Observation" in path, (
+            f"route {key} dropped Observation from its join path {path}; "
+            "Observation columns would be NULL instead of hoisted"
         )
 
 

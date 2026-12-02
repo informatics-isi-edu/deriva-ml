@@ -1524,7 +1524,7 @@ def _base_schema_doc() -> dict:
 # Demo-catalog planner fixture (for FK-reachable-route tests)
 # ---------------------------------------------------------------------------
 #
-# The demo catalog schema reaches ``Image`` two distinct ways:
+# The demo catalog schema reaches ``Image`` several ways, including:
 #   - Dataset -> Dataset_Image -> Image              (direct membership)
 #   - Dataset -> Dataset_Subject -> Subject -> Image (FK-reachable, since
 #     ``Image.Subject`` references ``Subject``)
@@ -1532,6 +1532,8 @@ def _base_schema_doc() -> dict:
 # than a canned shape so both association tables are present.
 
 # Canned catalog schemas shared by the offline tests (tests/helpers/schemas/).
+# demo-catalog-schema.json is the ``demo`` ground state's schema; regenerate it
+# with ``python -m tests.integration.tools.dump_demo_schema``.
 _DEMO_CATALOG_SCHEMA = Path(__file__).resolve().parents[2] / "helpers" / "schemas" / "demo-catalog-schema.json"
 _EYE_AI_CATALOG_SCHEMA = Path(__file__).resolve().parents[2] / "helpers" / "schemas" / "eye-ai-catalog-schema.json"
 
