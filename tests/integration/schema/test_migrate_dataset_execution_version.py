@@ -21,7 +21,7 @@ dirty repo.
 Run with::
 
     DERIVA_ML_ALLOW_DIRTY=true uv run pytest \
-        tests/test_migrate_dataset_execution_version.py -v
+        tests/integration/schema/test_migrate_dataset_execution_version.py -v
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from deriva_ml import ExecutionConfiguration, MLVocab
 # ---------------------------------------------------------------------------
 # Load the migration module by path (scripts/ is not an importable package).
 # ---------------------------------------------------------------------------
-_SCRIPT_PATH = Path(__file__).resolve().parent.parent / "scripts" / "migrate_dataset_execution_version.py"
+_SCRIPT_PATH = Path(__file__).resolve().parents[3] / "scripts" / "migrate_dataset_execution_version.py"
 _spec = importlib.util.spec_from_file_location("migrate_dataset_execution_version", _SCRIPT_PATH)
 migrate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(migrate)

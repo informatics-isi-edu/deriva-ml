@@ -401,7 +401,7 @@ routes.)
 (per-`row_per`-element route discovery + UNION-distinct emission);
 shared by `feature_values`, `get_denormalized_*`, and `describe`.
 Pinned by
-`tests/local_db/test_denormalize_fk_reachable_paths.py::test_only_row_per_element_drives_routes`
+`tests/unit/local_db/test_denormalize_fk_reachable_paths.py::test_only_row_per_element_drives_routes`
 and
 `tests/integration/dataset/test_denormalize.py::TestDenormalize::test_denormalize_row_per_grain_no_cartesian`.
 Decision: [ADR-0016](../adr/0016-fk-reachable-element-scope-and-adapters.md).

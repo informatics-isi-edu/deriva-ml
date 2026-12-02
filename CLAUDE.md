@@ -18,11 +18,11 @@ need a local Deriva catalog at `DERIVA_HOST` (defaults to
 **Two tiers.** Every test under `tests/integration/` or whose fixtures reach a
 live catalog is marked `integration` automatically (`tests/conftest.py`), so
 `-m "not integration"` is exactly the tests that need no Deriva server: the
-unit tier CI runs on every PR (`.github/workflows/tests.yml`). Areas move
-into `tests/unit/<area>/` (no server; collection fails if a test there
-requests a catalog fixture) and `tests/integration/<area>/` one at a time;
-`dataset`, `execution`, `feature`, `model`, `core`, `schema`, `catalog` and `experiment` have moved, the rest still live in `tests/<area>/`. New tests go in
-the two-tier layout. Tests may only talk to a **local** server:
+unit tier CI runs on every PR (`.github/workflows/tests.yml`). Every test
+lives in `tests/unit/<area>/` (no server; collection fails if a test there
+requests a catalog fixture) or `tests/integration/<area>/`; shared helpers
+are in `tests/helpers/`. (`tests/test_factories.py` and the legacy
+`CatalogManager` fixtures go in step 4 of the restructure.) Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
 so a `DERIVA_HOST` exported for eye-ai can never be hit.

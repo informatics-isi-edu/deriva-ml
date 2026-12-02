@@ -47,7 +47,7 @@ from .integration.fixtures import (  # noqa: F401
     ground_states,
 )
 from .integration.server import DerivaTestServer, TestServerUnavailableError
-from .test_utils import (
+from .helpers.jupyter import (
     create_jupyter_kernel,
     destroy_jupyter_kernel,
 )

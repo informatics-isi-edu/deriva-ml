@@ -3,7 +3,7 @@
 Requires DERIVA_HOST and a test catalog. Uses the `test_ml` fixture
 from the top-level conftest.
 
-Run with: pytest tests/local_db/test_paged_fetcher_live.py -v -m integration
+Run with: pytest tests/integration/local_db/test_paged_fetcher_live.py -v -m integration
 """
 
 from __future__ import annotations

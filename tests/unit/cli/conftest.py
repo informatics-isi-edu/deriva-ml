@@ -1,6 +1,6 @@
 """Isolation for CLI tests that run entry points in-process.
 
-``tests/cli/test_run_notebook_cli.py`` calls ``cli.main()`` directly. That
+``tests/unit/cli/test_run_notebook_cli.py`` calls ``cli.main()`` directly. That
 sets process-global state the CLI expects to own for the rest of a real run:
 environment variables (``DERIVA_ML_NOTEBOOK_PATH`` and, with
 ``--allow-dirty``, ``DERIVA_ML_ALLOW_DIRTY``) and Hydra's ``HydraConfig``

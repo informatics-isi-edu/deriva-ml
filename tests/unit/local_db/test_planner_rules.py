@@ -167,7 +167,7 @@ class TestPrepareWideTableIntegration:
 
     This confirms the guards are wired into the public planner entry point.
     We only check the guard behavior — full plan validation is covered by
-    the existing :mod:`tests.local_db.test_denormalize` suite.
+    the existing :mod:`tests.unit.local_db.test_denormalize` suite.
     """
 
     def test_prepare_raises_on_diamond(self, denorm_diamond_deriva_model) -> None:

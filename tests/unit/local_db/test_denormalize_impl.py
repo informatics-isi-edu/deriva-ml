@@ -227,7 +227,7 @@ class TestCatalogSource:
     ) -> None:
         """An empty LocalSchema returns rows when source='catalog'."""
         # Import FakePagedClient from the paged_fetcher tests.
-        from tests.local_db.test_paged_fetcher import FakePagedClient
+        from tests.unit.local_db.test_paged_fetcher import FakePagedClient
 
         ls = denorm_local_schema
         model = denorm_deriva_model
@@ -379,7 +379,7 @@ class TestRowCompletenessInvariant:
         """
         from sqlalchemy.orm import Session
 
-        from tests.local_db.test_paged_fetcher import FakePagedClient
+        from tests.unit.local_db.test_paged_fetcher import FakePagedClient
 
         ls = denorm_local_schema_feature
         model = denorm_feature_deriva_model
@@ -694,7 +694,7 @@ class TestCacheAgeSeconds:
         denorm_local_schema: Any,
     ) -> None:
         """A successful catalog fetch produces a non-negative cache_age_seconds."""
-        from tests.local_db.test_paged_fetcher import FakePagedClient
+        from tests.unit.local_db.test_paged_fetcher import FakePagedClient
 
         ls = denorm_local_schema
         model = denorm_deriva_model
@@ -795,7 +795,7 @@ class TestCacheAgeSeconds:
         to return successive values from a controlled list — no actual
         ``sleep`` calls (which would slow the suite and add jitter).
         """
-        from tests.local_db.test_paged_fetcher import FakePagedClient
+        from tests.unit.local_db.test_paged_fetcher import FakePagedClient
 
         ls = denorm_local_schema
         model = denorm_deriva_model
