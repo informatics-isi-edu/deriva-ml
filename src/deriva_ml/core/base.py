@@ -56,7 +56,6 @@ from deriva_ml.core.exceptions import (
     DerivaMLException,
     DerivaMLOfflineError,
     DerivaMLSchemaPinned,
-    DerivaMLSchemaRefreshBlocked,
 )
 from deriva_ml.core.logging_config import _apply_logger_overrides, configure_logging, get_logger
 from deriva_ml.core.mixins import (
@@ -581,7 +580,7 @@ class DerivaML(
             default_schema=default_schema,
         )
 
-    def refresh_schema(self, *, force: bool = False) -> None:
+    def refresh_schema(self) -> None:
         """Force-refetch the live catalog schema; rebuild the model and disk cache.
 
         Online mode only. For normal in-process use this method is
@@ -598,30 +597,15 @@ class DerivaML(
         snapshot. The in-memory ``self.model`` is rebuilt from the
         same fresh JSON.
 
-        Refuses in two cases:
-
-        1. The disk cache is pinned (via :meth:`pin_schema`). Raises
-           :class:`DerivaMLSchemaPinned`. ``force=True`` does NOT
-           bypass a pin — call :meth:`unpin_schema` first.
-        2. The workspace has pending rows (staged/leasing/leased/
-           uploading/failed). Raises
-           :class:`DerivaMLSchemaRefreshBlocked` unless ``force=True``
-           is passed; a forced refresh may leave staged rows whose
-           metadata references columns or types no longer in the
-           new schema, causing catalog-insert failures on the next
-           upload.
-
-        Args:
-            force: If True, refresh even when the workspace has
-                pending rows. Does NOT bypass a pin.
+        Refuses when the disk cache is pinned (via :meth:`pin_schema`):
+        call :meth:`unpin_schema` first.
 
         Raises:
             DerivaMLOfflineError: If called in offline mode.
-            DerivaMLSchemaPinned: If the disk cache is pinned (any
-                ``force`` value).
-            DerivaMLSchemaRefreshBlocked: If ``force=False`` and the
-                workspace has pending rows (and the cache is not
-                pinned).
+            DerivaMLSchemaPinned: If the disk cache is pinned.
+
+        Example:
+            >>> ml.refresh_schema()  # doctest: +SKIP
         """
         from deriva_ml.model.catalog import DerivaModel
 
@@ -635,16 +619,6 @@ class DerivaML(
                 f"{pin_info.pinned_snapshot_id}"
                 + (f" (reason: {pin_info.pin_reason})" if pin_info.pin_reason else "")
                 + ". Call ml.unpin_schema() first."
-            )
-        store = self.workspace.execution_state_store()
-        count = store.count_pending_rows()
-        if count > 0 and not force:
-            raise DerivaMLSchemaRefreshBlocked(
-                f"refresh_schema requires a drained workspace; "
-                f"{count} pending rows. Run ml.commit_pending_executions() first, "
-                f"or call refresh_schema(force=True) to discard local "
-                f"state (staged rows may become inconsistent with the "
-                f"new schema)."
             )
         # Force a refetch through deriva-py's binding cache; rebuilds
         # the parsed-dict and path-builder caches on the catalog.
@@ -678,8 +652,7 @@ class DerivaML(
         """Freeze the local schema cache at its current snapshot.
 
         While pinned, :meth:`refresh_schema` refuses to update the
-        cache (even with ``force=True``). Call :meth:`unpin_schema`
-        to clear the pin.
+        cache. Call :meth:`unpin_schema` to clear the pin.
 
         Online mode additionally checks for structural drift: if the
         live catalog has moved on and its ``/schema`` payload differs

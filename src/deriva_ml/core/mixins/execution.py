@@ -50,7 +50,6 @@ if TYPE_CHECKING:
         LineageResult,
         RootDescriptor,
     )
-    from deriva_ml.execution.pending_summary import WorkspacePendingSummary
     from deriva_ml.execution.provenance_audit import ProvenanceAuditReport
     from deriva_ml.execution.upload_report import UploadReport
     from deriva_ml.execution.workflow import Workflow
@@ -605,31 +604,7 @@ class ExecutionMixin:
             mode=mode,
             since=since,
         )
-        return [
-            ExecutionSnapshot.from_row(row, **store.count_pending_by_kind(execution_rid=row["rid"])) for row in rows
-        ]
-
-    def pending_summary(self) -> "WorkspacePendingSummary":
-        """Workspace-wide pending-upload summary.
-
-        Queries every known-local execution and returns a
-        WorkspacePendingSummary aggregating per-execution snapshots.
-        Useful for standalone uploader processes that want to know
-        what's pending across runs.
-
-        Returns:
-            WorkspacePendingSummary with one PendingSummary per execution
-            that has at least one registry row.
-
-        Example:
-            >>> print(ml.pending_summary().render())  # doctest: +SKIP
-        """
-        from deriva_ml.execution.pending_summary import WorkspacePendingSummary
-
-        summaries = []
-        for rec in self.list_executions():
-            summaries.append(rec.pending_summary(ml=self))
-        return WorkspacePendingSummary(per_execution=summaries)
+        return [ExecutionSnapshot.from_row(row) for row in rows]
 
     def find_incomplete_executions(self) -> list[ExecutionSnapshot]:
         """Sugar over :meth:`list_executions` for everything not terminally done.
@@ -650,7 +625,7 @@ class ExecutionMixin:
 
         Example:
             >>> for snap in ml.find_incomplete_executions():  # doctest: +SKIP
-            ...     print(snap.rid, snap.status, snap.pending_rows)
+            ...     print(snap.rid, snap.status)
         """
         return self.list_executions(
             status=[

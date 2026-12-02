@@ -1,8 +1,7 @@
-"""SQLite-backed ExecutionSnapshot — a registry row with derived counts.
+"""SQLite-backed ExecutionSnapshot — one execution registry row.
 
 Per spec §2.9 (originally drafted as execution_record_v2). A frozen
-Pydantic snapshot of one ``execution_state__executions`` row plus
-convenience counts from ``execution_state__pending_rows``. Returned
+Pydantic snapshot of one ``execution_state__executions`` row. Returned
 by ``DerivaML.list_executions`` and ``DerivaML.find_incomplete_executions``.
 
 This is a VALUE OBJECT, not a live catalog record:
@@ -11,10 +10,10 @@ This is a VALUE OBJECT, not a live catalog record:
 - Immutable (``ConfigDict(frozen=True)``) — the snapshot captures a
   moment in time; mutating it would be meaningless.
 - Reads do not contact the catalog; works in offline mode.
-- Behavior methods (``pending_summary``, ``update_status``) take
-  ``ml: DerivaML`` as a kwarg because the snapshot itself doesn't
-  carry a server connection. To commit a snapshot's pending outputs,
-  resume the execution and call its ``commit_output_assets`` method:
+- The behavior method ``update_status`` takes ``ml: DerivaML`` as a
+  kwarg because the snapshot itself doesn't carry a server connection.
+  To commit a snapshot's staged outputs, resume the execution and call
+  its ``commit_output_assets`` method:
   ``ml.resume_execution(snap.rid).commit_output_assets()``.
 
 For a live, catalog-bound record whose property setters write
@@ -40,14 +39,13 @@ logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from deriva_ml.core.base import DerivaML  # noqa: F401
-    from deriva_ml.execution.pending_summary import PendingSummary
 
 
 __all__ = ["ExecutionSnapshot"]
 
 
 class ExecutionSnapshot(BaseModel):
-    """Frozen snapshot of an execution's registry row plus pending counts.
+    """Frozen snapshot of an execution's registry row.
 
     A Pydantic value object — no mutation, no server reads on property
     access. If you need lifecycle fields that change over time (live
@@ -65,19 +63,15 @@ class ExecutionSnapshot(BaseModel):
         working_dir_rel: Relative path to the execution root.
         start_time: Lifecycle start timestamp; None if not yet started.
         stop_time: Lifecycle stop timestamp; None if still running.
-        last_activity: Last pending-row mutation time.
+        last_activity: Time of the last registry update for this execution.
         error: Last error message if status == Failed.
         sync_pending: True if SQLite is ahead of the catalog.
         created_at: When the local registry first knew about this row.
-        pending_rows: Count of non-asset pending rows not yet uploaded.
-        failed_rows: Count of non-asset rows in status='failed'.
-        pending_files: Count of asset-file rows not yet uploaded.
-        failed_files: Count of asset-file rows in status='failed'.
 
     Example:
         >>> snapshots = ml.find_incomplete_executions()  # doctest: +SKIP
         >>> for snap in snapshots:  # doctest: +SKIP
-        ...     print(snap.rid, snap.status, snap.pending_rows)
+        ...     print(snap.rid, snap.status)
     """
 
     model_config = ConfigDict(frozen=True)
@@ -94,40 +88,22 @@ class ExecutionSnapshot(BaseModel):
     error: str | None
     sync_pending: bool
     created_at: datetime
-    pending_rows: int
-    failed_rows: int
-    pending_files: int
-    failed_files: int
 
     @classmethod
-    def from_row(
-        cls,
-        row: dict,
-        *,
-        pending_rows: int = 0,
-        failed_rows: int = 0,
-        pending_files: int = 0,
-        failed_files: int = 0,
-    ) -> "ExecutionSnapshot":
-        """Construct from a SQLite executions row + pending counts.
+    def from_row(cls, row: dict) -> "ExecutionSnapshot":
+        """Construct from a SQLite executions row.
 
         Args:
             row: Dict returned by ``ExecutionStateStore.get_execution``
                 or ``list_executions``. Must contain all the
                 ``execution_state__executions`` columns.
-            pending_rows: Count of non-asset pending rows. Defaults to
-                0 when the caller hasn't queried pending_rows.
-            failed_rows: Count of non-asset rows in ``status='failed'``.
-            pending_files: Count of asset-file rows not yet uploaded.
-            failed_files: Count of asset-file rows in ``status='failed'``.
 
         Returns:
             A frozen ``ExecutionSnapshot`` instance.
 
         Example:
             >>> row = store.get_execution("EXE-A")  # doctest: +SKIP
-            >>> counts = store.count_pending_by_kind(execution_rid="EXE-A")  # doctest: +SKIP
-            >>> snap = ExecutionSnapshot.from_row(row, **counts)  # doctest: +SKIP
+            >>> snap = ExecutionSnapshot.from_row(row)  # doctest: +SKIP
         """
         return cls(
             rid=row["rid"],
@@ -142,43 +118,6 @@ class ExecutionSnapshot(BaseModel):
             error=row["error"],
             sync_pending=bool(row["sync_pending"]),
             created_at=row["created_at"],
-            pending_rows=pending_rows,
-            failed_rows=failed_rows,
-            pending_files=pending_files,
-            failed_files=failed_files,
-        )
-
-    def pending_summary(self, *, ml: "DerivaML") -> "PendingSummary":
-        """Return a PendingSummary via the DerivaML instance's workspace.
-
-        Snapshot objects are frozen Pydantic models and don't carry a
-        reference to DerivaML; the caller passes one.
-
-        Args:
-            ml: The DerivaML instance whose workspace to query.
-
-        Returns:
-            PendingSummary for this execution.
-
-        Example:
-            >>> for snap in ml.list_executions():  # doctest: +SKIP
-            ...     s = snap.pending_summary(ml=ml)
-            ...     if s.has_pending:
-            ...         print(s.render())
-        """
-        from deriva_ml.execution.pending_summary import (
-            PendingAssetCount,
-            PendingRowCount,
-            PendingSummary,
-        )
-
-        store = ml.workspace.execution_state_store()
-        data = store.pending_summary_rows(execution_rid=self.rid)
-        return PendingSummary(
-            execution_rid=self.rid,
-            rows=[PendingRowCount(**r) for r in data["rows"]],
-            assets=[PendingAssetCount(**a) for a in data["assets"]],
-            diagnostics=data["diagnostics"],
         )
 
     def update_status(

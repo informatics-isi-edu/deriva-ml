@@ -1,13 +1,8 @@
 """Tests for ExecutionStateStore — SQLite-backed execution registry.
 
 The pending-rows and directory-rules surface (with its enums, table
-definitions, and ~12 CRUD methods) was retired in the Phase 3
-cleanup. Three reader methods —
-:meth:`ExecutionStateStore.count_pending_rows`,
-:meth:`~ExecutionStateStore.count_pending_by_kind`,
-:meth:`~ExecutionStateStore.pending_summary_rows` — survive as no-op
-stubs so the four production call sites keep compiling. The tests
-below pin both the live executions CRUD and the no-op stubs.
+definitions, CRUD methods and the read-only stubs that outlived it) is
+retired; these tests pin the executions registry CRUD.
 """
 
 from __future__ import annotations

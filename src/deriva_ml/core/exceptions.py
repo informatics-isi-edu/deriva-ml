@@ -59,7 +59,6 @@ __all__ = [
     "DerivaMLException",
     "DerivaMLConfigurationError",
     "DerivaMLSchemaError",
-    "DerivaMLSchemaRefreshBlocked",
     "DerivaMLSchemaPinned",
     "DerivaMLAuthenticationError",
     "DerivaMLOfflineError",
@@ -145,31 +144,11 @@ class DerivaMLSchemaError(DerivaMLConfigurationError):
     pass
 
 
-class DerivaMLSchemaRefreshBlocked(DerivaMLConfigurationError):
-    """Raised when ``refresh_schema()`` is called with staged work in the workspace.
-
-    The caller should drain the workspace first (``ml.commit_pending_executions()``)
-    or call ``refresh_schema(force=True)`` to discard local state.
-    Draining is the safer choice — a forced refresh may leave rows
-    whose metadata references columns or types no longer in the new
-    schema, causing catalog-insert failures on the next upload.
-
-    Example:
-        >>> raise DerivaMLSchemaRefreshBlocked(  # doctest: +SKIP
-        ...     "refresh_schema requires a drained workspace; 3 pending rows"
-        ... )
-    """
-
-    pass
-
-
 class DerivaMLSchemaPinned(DerivaMLConfigurationError):
     """Raised when ``refresh_schema()`` is called on a pinned cache.
 
     The cache has been explicitly pinned via ``pin_schema()``. Call
-    ``unpin_schema()`` first if you really want to refresh. Note:
-    ``force=True`` does NOT bypass a pin — it only bypasses the
-    pending-rows guard.
+    ``unpin_schema()`` first if you really want to refresh.
 
     Example:
         >>> raise DerivaMLSchemaPinned(  # doctest: +SKIP

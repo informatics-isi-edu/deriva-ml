@@ -26,15 +26,10 @@ def test_execution_snapshot_has_registry_fields():
         error=None,
         sync_pending=False,
         created_at=now,
-        pending_rows=0,
-        failed_rows=0,
-        pending_files=0,
-        failed_files=0,
     )
     assert rec.rid == "EXE-A"
     assert rec.status is ExecutionStatus.Stopped
     assert rec.mode is ConnectionMode.online
-    assert rec.pending_rows == 0
 
 
 def test_execution_snapshot_is_frozen():
@@ -56,10 +51,6 @@ def test_execution_snapshot_is_frozen():
         error=None,
         sync_pending=False,
         created_at=now,
-        pending_rows=0,
-        failed_rows=0,
-        pending_files=0,
-        failed_files=0,
     )
     # Pydantic v2 frozen models raise ValidationError on mutation
     from pydantic import ValidationError
@@ -89,18 +80,10 @@ def test_execution_snapshot_from_row_constructs_from_sqlite_dict():
         "created_at": now,
         "config_json": "{}",
     }
-    rec = ExecutionSnapshot.from_row(
-        row,
-        pending_rows=3,
-        failed_rows=0,
-        pending_files=1,
-        failed_files=0,
-    )
+    rec = ExecutionSnapshot.from_row(row)
     assert rec.rid == "EXE-A"
     assert rec.status is ExecutionStatus.Stopped
     assert rec.mode is ConnectionMode.online
-    assert rec.pending_rows == 3
-    assert rec.pending_files == 1
 
 
 def test_execution_snapshot_model_dump():
@@ -123,10 +106,6 @@ def test_execution_snapshot_model_dump():
         error=None,
         sync_pending=False,
         created_at=now,
-        pending_rows=0,
-        failed_rows=0,
-        pending_files=0,
-        failed_files=0,
     )
     d = snap.model_dump()
     assert d["rid"] == "X"

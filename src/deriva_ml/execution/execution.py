@@ -41,7 +41,6 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, List
 
 if TYPE_CHECKING:
     from deriva_ml.asset.asset import Asset
-    from deriva_ml.execution.pending_summary import PendingSummary
     from deriva_ml.local_db.manifest_store import ManifestStore
 from pydantic import validate_call
 
@@ -2238,16 +2237,15 @@ class Execution:
         return "\n".join(items)
 
     def __repr__(self) -> str:
-        """One-line summary including status and pending counts.
+        """One-line summary including the registry status.
 
-        Pending counts read SQLite — no caching. Example output::
+        Reads the status from SQLite — no caching. Example output::
 
-            <Execution EXE-A status=stopped pending=15rows/2files>
+            <Execution EXE-A status=stopped>
 
-        Omits the pending suffix when there are no pending rows or
-        files. Always guards against exceptions — ``repr`` MUST NOT
-        raise, so reads that would raise (e.g., the registry row is
-        missing) degrade to ``<Execution EXE-A>``.
+        Always guards against exceptions — ``repr`` MUST NOT raise, so
+        reads that would raise (e.g., the registry row is missing)
+        degrade to ``<Execution EXE-A>``.
 
         Returns:
             Compact repr string suitable for logs and interactive use.
@@ -2257,11 +2255,7 @@ class Execution:
             row = store.get_execution(self.execution_rid)
             if row is None:
                 return f"<Execution {self.execution_rid} status=? (not in registry)>"
-            counts = store.count_pending_by_kind(execution_rid=self.execution_rid)
-            pending_part = ""
-            if counts["pending_rows"] or counts["pending_files"]:
-                pending_part = f" pending={counts['pending_rows']}rows/{counts['pending_files']}files"
-            return f"<Execution {self.execution_rid} status={row['status']}{pending_part}>"
+            return f"<Execution {self.execution_rid} status={row['status']}>"
         except Exception:  # repr must not raise
             return f"<Execution {self.execution_rid}>"
 
@@ -2302,10 +2296,7 @@ class Execution:
         to ``failed`` and stores the exception message in the ``error``
         column. Per spec §2.12 / R6.3, returns False to propagate any
         exception (unlike the legacy ``__exit__`` which returned True to
-        suppress). After the transition, emits an INFO log summarizing
-        pending rows/files if any are still staged (the full
-        ``PendingSummary`` render lands in Group G; this is the
-        placeholder.)
+        suppress).
 
         Args:
            exc_type: Exception type (or None on clean exit).
@@ -2378,18 +2369,6 @@ class Execution:
                 },
             )
 
-        # Emit the pending-summary INFO log per §2.12 / R6.3. Full
-        # PendingSummary object lands in Group G; this is a placeholder.
-        store = self._ml_object.workspace.execution_state_store()
-        counts = store.count_pending_by_kind(execution_rid=self.execution_rid)
-        if counts["pending_rows"] or counts["pending_files"]:
-            logger.info(
-                "[Execution %s] exited with pending: %d rows, %d files. Call exe.commit_output_assets() to flush.",
-                self.execution_rid,
-                counts["pending_rows"],
-                counts["pending_files"],
-            )
-
         if exc_value is not None:
             logging.error(
                 "Execution %s failed: %s: %s",
@@ -2432,35 +2411,4 @@ class Execution:
             current=self.status,
             target=ExecutionStatus.Aborted,
             mode=self._ml_object._mode,
-        )
-
-    def pending_summary(self) -> "PendingSummary":
-        """Return a snapshot of pending upload state for this execution.
-
-        Read-only; does not affect state. Safe to call from anywhere at
-        any time, including from a separate process holding the same
-        workspace.
-
-        Returns:
-            PendingSummary with per-table row and asset counts and
-            diagnostic messages from any failed rows.
-
-        Example:
-            >>> summary = exe.pending_summary()  # doctest: +SKIP
-            >>> if summary.has_pending:  # doctest: +SKIP
-            ...     print(summary.render())  # doctest: +SKIP
-        """
-        from deriva_ml.execution.pending_summary import (
-            PendingAssetCount,
-            PendingRowCount,
-            PendingSummary,
-        )
-
-        store = self._ml_object.workspace.execution_state_store()
-        data = store.pending_summary_rows(execution_rid=self.execution_rid)
-        return PendingSummary(
-            execution_rid=self.execution_rid,
-            rows=[PendingRowCount(**r) for r in data["rows"]],
-            assets=[PendingAssetCount(**a) for a in data["assets"]],
-            diagnostics=data["diagnostics"],
         )

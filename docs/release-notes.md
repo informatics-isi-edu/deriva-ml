@@ -1,3 +1,14 @@
+Unreleased
+
+**Breaking-API change: the vestigial pending-summary surface is removed.** The pending-rows writer was retired earlier (ADR-0010, ADR-0011), so this surface could only ever report "nothing pending". There are no deprecation shims.
+
+| Removed | Migration |
+|---------|-----------|
+| `Execution.pending_summary()`, `ExecutionSnapshot.pending_summary(ml=)`, `DerivaML.pending_summary()`, and the `deriva_ml.execution.pending_summary` models (`PendingSummary`, `WorkspacePendingSummary`, `PendingRowCount`, `PendingAssetCount`) | Drop the call. Staged outputs live in the execution's manifest; flush them with `exe.commit_output_assets()` or `ml.commit_pending_executions()`, and check status with `ml.list_executions()` / `ml.find_incomplete_executions()`. |
+| `ExecutionSnapshot.pending_rows`, `.failed_rows`, `.pending_files`, `.failed_files` (always 0) and the matching `ExecutionSnapshot.from_row(...)` keywords | Drop the field reads and keywords. |
+| `refresh_schema(force=...)` (the flag only bypassed the dead pending-rows guard) and `DerivaMLSchemaRefreshBlocked` | Call `refresh_schema()`. A pinned cache still raises `DerivaMLSchemaPinned`. |
+| `ExecutionStateStore.count_pending_rows` / `count_pending_by_kind` / `pending_summary_rows` | Internal stubs; no replacement. |
+
 Migration notes — corrections (2026-06-03)
 
 **Documentation backfill for previously under-documented public-API breakages.** The

@@ -177,18 +177,6 @@ def test_refresh_schema_refuses_when_pinned(test_ml):
 
 
 @requires_catalog
-def test_refresh_schema_refuses_when_pinned_even_with_force(test_ml):
-    from deriva_ml.core.exceptions import DerivaMLSchemaPinned
-
-    test_ml.pin_schema(reason="force doesn't bypass pin")
-    try:
-        with pytest.raises(DerivaMLSchemaPinned):
-            test_ml.refresh_schema(force=True)
-    finally:
-        test_ml.unpin_schema()
-
-
-@requires_catalog
 def test_unpin_then_refresh_succeeds(test_ml):
     test_ml.pin_schema(reason="transient")
     test_ml.unpin_schema()

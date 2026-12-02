@@ -73,26 +73,3 @@ def test_create_execution_kwargs_form(empty_ml):
     exe_by_url = ml.create_execution(workflow=wf.url, description="string workflow")
     assert exe_by_url.configuration.workflow.url == wf.url
 
-
-def test_pending_summary_reports_nothing(empty_ml):
-    """The pending-summary surface still answers on all three entry points, with nothing pending.
-
-    The pending-rows writer is retired (audit §1.5), so an empty summary is
-    the only state these methods can report; they stay public API until they
-    are removed, and this pins that they keep working until then.
-    """
-    empty_ml.add_term(vc.workflow_type, "Pending Test", description="for pending_summary")
-    workflow = empty_ml.create_workflow(name="pending", workflow_type="Pending Test")
-    exe_a = empty_ml.create_execution(description="a", workflow=workflow)
-    exe_b = empty_ml.create_execution(description="b", workflow=workflow)
-
-    summary = exe_a.pending_summary()
-    assert summary.execution_rid == exe_a.execution_rid
-    assert summary.has_pending is False
-
-    record = next(r for r in empty_ml.list_executions() if r.rid == exe_a.execution_rid)
-    assert record.pending_summary(ml=empty_ml).has_pending is False
-
-    workspace = empty_ml.pending_summary()
-    assert {exe_a.execution_rid, exe_b.execution_rid} <= {s.execution_rid for s in workspace.per_execution}
-    assert workspace.total_executions_with_pending == 0
