@@ -36,7 +36,7 @@ from deriva_ml.model.catalog import DerivaModel
 
 # The demo schema ships ``deriva-ml`` (ML schema), ``test-schema``
 # (domain), and an ``Image`` table with features defined on it.
-_DEMO_SCHEMA = Path(__file__).parent.parent / "helpers" / "schemas" / "demo-catalog-schema.json"
+_DEMO_SCHEMA = Path(__file__).parents[2] / "helpers" / "schemas" / "demo-catalog-schema.json"
 
 
 @pytest.fixture

@@ -71,7 +71,7 @@ deletion scan would have missed:
    payload Chaise expects.
 
 The skill predates any in-`deriva-ml` test that exercises the apply
-flow against a real catalog: existing `tests/model/test_annotations.py`
+flow against a real catalog: existing `tests/unit/model/test_annotations.py`
 covers only **builder construction** (Pydantic validation, `.to_dict()`
 output shape) — not the
 `table.annotations[Builder.tag] = builder.to_dict()` boundary the skill
@@ -129,7 +129,7 @@ constructors.
 
 ### Test coverage of the contract
 
-`tests/model/test_annotations.py::TestExternalConsumerContract` covers
+`tests/unit/model/test_annotations.py::TestExternalConsumerContract` covers
 the four contract points:
 
 - Every exported builder has `.tag` and `.to_dict()`.

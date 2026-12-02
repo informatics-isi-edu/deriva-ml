@@ -26,7 +26,7 @@ live catalog is marked `integration` automatically (`tests/conftest.py`), so
 unit tier CI runs on every PR (`.github/workflows/tests.yml`). Areas move
 into `tests/unit/<area>/` (no server; collection fails if a test there
 requests a catalog fixture) and `tests/integration/<area>/` one at a time;
-`dataset`, `execution` and `feature` have moved, the rest still live in `tests/<area>/`. New tests go in
+`dataset`, `execution`, `feature` and `model` have moved, the rest still live in `tests/<area>/`. New tests go in
 the two-tier layout. Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
@@ -472,7 +472,7 @@ must keep its zero-required-arg signature.
 A workspace-wide grep for these names returns zero hits inside
 `src/deriva_ml/` itself; this is expected and not a deletion signal.
 See `docs/adr/0007-annotation-builders-public-api.md` for the full
-contract and `tests/model/test_annotations.py::TestExternalConsumerContract`
+contract and `tests/unit/model/test_annotations.py::TestExternalConsumerContract`
 for the regression coverage that pins the surface in CI.
 
 ### Reference manual for traversal / export / denormalization
