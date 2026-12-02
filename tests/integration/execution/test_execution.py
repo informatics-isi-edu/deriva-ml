@@ -1,38 +1,58 @@
-"""Tests for the execution module.
-
-This module provides comprehensive tests for DerivaML execution functionality:
+"""Live tests for the execution module (runs on private template-backed catalogs).
 
 Test Classes:
     TestWorkflow: Workflow creation and management
     TestExecutionLifecycle: Context manager, start/stop, status tracking
     TestExecutionAssets: Asset upload/download operations
-    TestAssetDescriptions: Asset description and metadata description resolution
-    TestExecutionDatasets: Dataset operations within executions
-    TestExecutionFeatures: Feature record management
-    TestExecutionRestore: Execution restoration from previous runs
+    TestAssetCaching: Per-asset checksum-based caching
+    TestExecutionDatasets: Dataset operations within executions (demo catalog)
+    TestExecutionFeatures: Feature record management (demo catalog)
     TestExecutionDryRun: Dry run mode (no catalog writes)
     TestExecutionErrors: Error handling and edge cases
+    TestExecutionNesting: Parent/child executions, on one scenario built per module
+
+The server-free ``Workflow`` Docker-environment tests are in
+``tests/unit/execution/test_execution.py``. The metadata-description tests
+that used to be here are covered by
+``tests/unit/execution/test_asset_upload.py::TestGetMetadataDescription``.
 """
 
 import os
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import pytest
 
 from deriva_ml import DerivaML, ExecAssetType, MLAsset
 from deriva_ml import MLVocab as vc  # noqa: N812
+from deriva_ml.asset.aux_classes import AssetSpec
 from deriva_ml.core.constants import SENTINEL_WORKFLOW_URL
 from deriva_ml.core.definitions import BuiltinTypes, ColumnDefinition
 from deriva_ml.core.exceptions import DerivaMLException
 from deriva_ml.dataset.aux_classes import DatasetSpec
 from deriva_ml.execution.execution import Execution, ExecutionConfiguration
+from deriva_ml.execution.state_store import ExecutionStatus
+from deriva_ml.execution.workflow import Workflow
+from tests.test_utils import create_jupyter_kernel, destroy_jupyter_kernel
 
 # =============================================================================
 # Test Fixtures
 # =============================================================================
+
+
+@pytest.fixture
+def workflow_terms(empty_ml):
+    """Add the vocabulary terms workflow/execution tests need to a private ``empty`` catalog.
+
+    Returns:
+        The ``DerivaML`` on the catalog, with "Test Model" asset type and
+        "Test Workflow" workflow type added.
+    """
+    empty_ml.add_term(vc.asset_type, "Test Model", description="Model for our Test workflow")
+    empty_ml.add_term(vc.workflow_type, "Test Workflow", description="A ML Workflow that uses Deriva ML API")
+    return empty_ml
 
 
 @pytest.fixture
@@ -58,19 +78,19 @@ def basic_execution(workflow_terms, test_workflow):
 
 
 @pytest.fixture
-def feature_setup(workflow_terms):
-    """Set up feature infrastructure for testing."""
-    ml = workflow_terms
-    # Create a simple feature with numeric Score column
-    ml.create_feature(
-        "Subject",
-        "TestScore",
-        metadata=[
-            ColumnDefinition(name="Score", type=BuiltinTypes.int2, nullok=False),
-        ],
-    )
+def notebook_ml(empty_ml, tmp_path, monkeypatch):
+    """A private ``empty`` catalog plus an installed Jupyter kernel ``test_kernel``.
 
-    return ml
+    The kernel is installed under ``tmp_path`` and found through
+    ``JUPYTER_PATH``, which ``monkeypatch`` restores at teardown.
+
+    Yields:
+        The ``DerivaML`` on the catalog.
+    """
+    monkeypatch.setenv("JUPYTER_PATH", f"{tmp_path}/share/jupyter")
+    create_jupyter_kernel("test_kernel", tmp_path)
+    yield empty_ml
+    destroy_jupyter_kernel("test_kernel")
 
 
 # =============================================================================
@@ -134,9 +154,9 @@ def get_execution_metadata_files(ml: DerivaML, execution_rid: str) -> list[str]:
 class TestWorkflow:
     """Tests for workflow creation and management."""
 
-    def test_workflow_creation_script(self, test_ml):
+    def test_workflow_creation_script(self, empty_ml):
         """Test creating a workflow from a Python script."""
-        ml_instance = test_ml
+        ml_instance = empty_ml
         ml_instance.add_term(vc.asset_type, "Test Model", description="Model for our Test workflow")
         ml_instance.add_term(vc.workflow_type, "Test Workflow", description="A ML Workflow that uses Deriva ML API")
 
@@ -194,9 +214,9 @@ class TestWorkflow:
         new_workflow = result.stdout.strip()
         assert new_workflow == workflow_rid
 
-    def test_workflow_creation_notebook(self, notebook_test):
+    def test_workflow_creation_notebook(self, notebook_ml, monkeypatch):
         """Test creating a workflow from a Jupyter notebook."""
-        ml_instance = notebook_test
+        ml_instance = notebook_ml
 
         notebook_path = Path(__file__).parent / "workflow-test.ipynb"
         ml_instance.add_term(vc.asset_type, "Test Model", description="Model for our Test workflow")
@@ -206,8 +226,7 @@ class TestWorkflow:
         assert user_workflows(workflow_table) == []
 
         # Run the notebook
-        env = os.environ.copy()
-        env["SETUPTOOLS_USE_DISTUTILS"] = "local"
+        monkeypatch.setenv("SETUPTOOLS_USE_DISTUTILS", "local")
         result = subprocess.run(
             [
                 "deriva-ml-run-notebook",
@@ -223,7 +242,7 @@ class TestWorkflow:
             ],
             capture_output=True,
             text=True,
-            env=env,
+            env=os.environ.copy(),
         )
         assert result.returncode == 0, f"Notebook run failed:\nstdout: {result.stdout}\nstderr: {result.stderr}"
 
@@ -232,9 +251,9 @@ class TestWorkflow:
         workflow_url = workflows[0]["URL"]
         assert workflow_url.endswith("workflow-test.ipynb")
 
-    def test_workflow_api_creation(self, test_ml):
+    def test_workflow_api_creation(self, empty_ml):
         """Test creating a workflow via the API."""
-        ml = test_ml
+        ml = empty_ml
         ml.add_term(vc.asset_type, "Test Model", description="Model for test")
         ml.add_term(vc.workflow_type, "Test Workflow", description="Test workflow type")
 
@@ -260,9 +279,9 @@ class TestWorkflow:
         # Verify our workflow RID is in the catalog
         assert workflow_rid in [w.workflow_rid for w in workflows]
 
-    def test_workflow_multiple_types(self, test_ml):
-        """Test creating a workflow with multiple types."""
-        ml = test_ml
+    def test_workflow_multiple_types(self, empty_ml):
+        """A workflow with several types round-trips through the catalog, and ``workflow_types`` is live."""
+        ml = empty_ml
         ml.add_term(vc.workflow_type, "Training", description="Training workflow")
         ml.add_term(vc.workflow_type, "Embedding", description="Embedding workflow")
 
@@ -279,26 +298,15 @@ class TestWorkflow:
         looked_up = ml.lookup_workflow(workflow_rid)
         assert sorted(looked_up.workflow_type) == ["Embedding", "Training"]
 
-    def test_workflow_types_property(self, test_ml):
-        """Test workflow_types property returns live list from catalog."""
-        ml = test_ml
-        ml.add_term(vc.workflow_type, "Training", description="Training workflow")
-        ml.add_term(vc.workflow_type, "Embedding", description="Embedding workflow")
+        # workflow_types property should query the association table
+        assert sorted(looked_up.workflow_types) == ["Embedding", "Training"]
 
-        workflow = ml.create_workflow(
-            name="Types Property Test",
-            workflow_type=["Training", "Embedding"],
-        )
-        workflow_rid = ml._add_workflow(workflow)
-        looked_up = ml.lookup_workflow(workflow_rid)
+    def test_workflow_add_remove_type(self, empty_ml):
+        """Test add_workflow_type and remove_workflow_type on catalog-bound workflow.
 
-        # workflow_types property should query association table
-        types = looked_up.workflow_types
-        assert sorted(types) == ["Embedding", "Training"]
-
-    def test_workflow_add_remove_type(self, test_ml):
-        """Test add_workflow_type and remove_workflow_type on catalog-bound workflow."""
-        ml = test_ml
+        Also pins that a single string ``workflow_type`` is normalised to a list.
+        """
+        ml = empty_ml
         ml.add_term(vc.workflow_type, "Training", description="Training workflow")
         ml.add_term(vc.workflow_type, "Embedding", description="Embedding workflow")
         ml.add_term(vc.workflow_type, "Inference", description="Inference workflow")
@@ -307,10 +315,13 @@ class TestWorkflow:
             name="Add Remove Type Test",
             workflow_type="Training",
         )
+        # Pydantic validator normalizes a single string to a list
+        assert workflow.workflow_type == ["Training"]
         workflow_rid = ml._add_workflow(workflow)
         looked_up = ml.lookup_workflow(workflow_rid)
 
         assert looked_up.workflow_types == ["Training"]
+        assert looked_up.workflow_type == ["Training"]
 
         # Add a type
         looked_up.add_workflow_type("Embedding")
@@ -332,31 +343,11 @@ class TestWorkflow:
         looked_up.remove_workflow_type("Embedding")
         assert sorted(looked_up.workflow_types) == ["Inference", "Training"]
 
-    def test_workflow_single_type_backward_compat(self, test_ml):
-        """Test that single string workflow_type still works."""
-        ml = test_ml
-        ml.add_term(vc.workflow_type, "Training", description="Training workflow")
-
-        workflow = ml.create_workflow(
-            name="Single Type Test",
-            workflow_type="Training",
-        )
-        # Pydantic validator normalizes to list
-        assert workflow.workflow_type == ["Training"]
-
-        workflow_rid = ml._add_workflow(workflow)
-        looked_up = ml.lookup_workflow(workflow_rid)
-        assert looked_up.workflow_types == ["Training"]
-        assert looked_up.workflow_type == ["Training"]
-
-    def test_find_executions_by_workflow_type(self, test_ml):
+    def test_find_executions_by_workflow_type(self, empty_ml):
         """Test filtering executions by workflow type through association table."""
-        ml = test_ml
+        ml = empty_ml
         ml.add_term(vc.workflow_type, "Training", description="Training workflow")
         ml.add_term(vc.workflow_type, "Embedding", description="Embedding workflow")
-
-        from deriva_ml.execution.execution import ExecutionConfiguration
-        from deriva_ml.execution.workflow import Workflow
 
         # Create workflows with distinct URLs so add_workflow doesn't deduplicate
         wf_training = Workflow(
@@ -420,9 +411,11 @@ class TestExecutionLifecycle:
         for init/download and upload phases respectively. Assertions
         below cover all three columns. See
         docs/bugs/2026-05-19-execution-phase-durations-design.md.
-        """
-        from deriva_ml.execution.state_store import ExecutionStatus
 
+        Also covers the catalog-visible ``Status`` mirror inside and after the
+        block, the working directory, and the metadata files uploaded by
+        ``commit_output_assets``.
+        """
         execution = basic_execution
         ml = execution._ml_object
 
@@ -430,6 +423,10 @@ class TestExecutionLifecycle:
             assert exe.execution_rid is not None
             # New lifecycle: __enter__ transitions SQLite status to Running.
             assert exe.status is ExecutionStatus.Running
+            # The catalog Status column mirrors it.
+            assert ml._retrieve_rid(execution.execution_rid)["Status"] == "Running"
+            assert execution.working_dir.exists()
+            assert execution.working_dir.is_dir()
 
         # After context exit, the authoritative SQLite status is Stopped.
         assert execution.status is ExecutionStatus.Stopped
@@ -440,6 +437,7 @@ class TestExecutionLifecycle:
         # because _initialize_execution ran during create_execution.
         assert execution.stop_time is not None, "stop_time must be set after __exit__"
         catalog_row = ml._retrieve_rid(execution.execution_rid)
+        assert catalog_row["Status"] == "Stopped"
         assert catalog_row["Execution_Duration"] is not None, (
             "catalog Execution_Duration column must be populated after "
             "__exit__ (regression: previously stayed null because "
@@ -461,6 +459,11 @@ class TestExecutionLifecycle:
         assert catalog_row["Upload_Duration"] is not None, (
             "catalog Upload_Duration must be populated by commit_output_assets timing (PR 2 upload phase)"
         )
+
+        # The execution's metadata files were uploaded.
+        metadata_files = get_execution_metadata_files(ml, execution.execution_rid)
+        assert "configuration.json" in metadata_files
+        assert "uv.lock" in metadata_files
 
     def test_execution_manual_start_stop(self, basic_execution):
         """``execution_start()`` / ``execution_stop()`` cycle status correctly.
@@ -598,93 +601,6 @@ class TestExecutionLifecycle:
         assert len(cumulative["deriva-ml/Execution_Asset"]) == 2
         assert third_report.per_table["deriva-ml/Execution_Asset"]["uploaded"] == 2
 
-    def test_multirun_parent_lifecycle(self, workflow_terms, test_workflow):
-        """Multirun parent execution flows through the full state-machine cycle.
-
-        Direct regression test for the runner's multirun parent path. The
-        runner does not use a ``with`` context manager for the parent — it
-        calls ``execution_start()`` after ``create_execution`` and
-        ``execution_stop()`` from an ``atexit`` handler. Both must drive the
-        same ``Created → Running → Stopped`` transitions the context
-        manager does, otherwise the parent gets stuck at ``Created`` and
-        ``execution_stop()`` raises ``InvalidTransitionError`` for the
-        illegal ``Created → Stopped`` jump (observed in production with
-        the lr_sweep multirun on a fresh catalog).
-
-        Equivalent to ``test_execution_manual_start_stop`` but framed
-        around the parent-execution use case so a future refactor that
-        breaks one path leaves the other passing visibly named.
-        """
-        ml = workflow_terms
-
-        # Parent executions in the runner have no datasets — they only
-        # group children — so we mirror that here.
-        parent_config = ExecutionConfiguration(
-            description="Multirun parent execution (regression test)",
-            workflow=test_workflow,
-        )
-        parent = ml.create_execution(parent_config)
-        assert get_execution_status(ml, parent.execution_rid) == "Created"
-
-        # Runner calls execution_start() imperatively after create_execution.
-        parent.execution_start()
-        assert get_execution_status(ml, parent.execution_rid) == "Running"
-
-        # ... children would run here in production. Skip for the unit test.
-
-        # Runner's atexit handler calls execution_stop() then
-        # commit_output_assets(). Both must succeed.
-        parent.execution_stop()
-        assert get_execution_status(ml, parent.execution_rid) == "Stopped"
-
-        parent.commit_output_assets()
-        assert get_execution_status(ml, parent.execution_rid) == "Uploaded"
-
-    def test_execution_status_updates(self, basic_execution):
-        """Test updating execution status through the Phase 2 lifecycle.
-
-        The legacy Status_Detail free-text column is no longer part of the
-        update_status contract. The new update_status(target, *, error=None)
-        validates against ALLOWED_TRANSITIONS; tests verifying an error
-        string are covered by test_update_status.py (terminal states only).
-        """
-
-        execution = basic_execution
-        ml = execution._ml_object
-
-        with execution.execute():
-            # Inside execute() the status is Running — validated by the
-            # state machine, no way to re-transition to Running here.
-            record = ml._retrieve_rid(execution.execution_rid)
-            assert record["Status"] == "Running"
-
-        # After __exit__, status is Stopped.
-        record = ml._retrieve_rid(execution.execution_rid)
-        assert record["Status"] == "Stopped"
-
-    def test_execution_metadata_files_uploaded(self, basic_execution):
-        """Test that execution metadata files are uploaded."""
-        execution = basic_execution
-        ml = execution._ml_object
-
-        with execution.execute():
-            pass
-
-        execution.commit_output_assets()
-
-        metadata_files = get_execution_metadata_files(ml, execution.execution_rid)
-        assert "configuration.json" in metadata_files
-        assert "uv.lock" in metadata_files
-
-    def test_execution_working_directory(self, basic_execution):
-        """Test working directory property."""
-        execution = basic_execution
-
-        with execution.execute():
-            working_dir = execution.working_dir
-            assert working_dir.exists()
-            assert working_dir.is_dir()
-
 
 # =============================================================================
 # TestExecutionAssets - Asset Upload/Download Tests
@@ -694,326 +610,123 @@ class TestExecutionLifecycle:
 class TestExecutionAssets:
     """Tests for asset upload and download operations."""
 
-    def test_asset_file_path_creation(self, basic_execution):
-        """Test creating asset file paths."""
-        with basic_execution.execute() as execution:
-            asset_path = create_test_asset(execution)
-
-            assert asset_path.exists()
-            assert asset_path.asset_name == "Execution_Asset"
-            assert "Model_File" in asset_path.asset_types
-
-    def test_asset_upload(self, basic_execution):
-        """Test uploading assets."""
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "model1.txt", "Model 1 content")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        assert "deriva-ml/Execution_Asset" in uploaded
-        assert len(uploaded["deriva-ml/Execution_Asset"]) == 1
-
-    def test_asset_upload_multiple(self, basic_execution):
-        """Test uploading multiple assets."""
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "model1.txt", "Model 1")
-            create_test_asset(execution, "model2.txt", "Model 2")
-            create_test_asset(execution, "model3.txt", "Model 3")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        assert len(uploaded["deriva-ml/Execution_Asset"]) == 3
-
-    def test_asset_download(self, basic_execution):
-        """Test downloading assets."""
-        ml = basic_execution._ml_object
-
-        # First upload an asset
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "downloadable.txt", "Download me")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        # Now download it in a new execution
-        config = ExecutionConfiguration(
-            description="Download Test",
-            workflow=basic_execution.configuration.workflow,
-        )
-        download_execution = ml.create_execution(config)
-
-        with TemporaryDirectory() as tmpdir:
-            downloaded = download_execution.download_asset(asset_rid, Path(tmpdir), update_catalog=False)
-            assert downloaded.exists()
-            assert downloaded.name == "downloadable.txt"
-            with downloaded.open() as f:
-                assert f.read() == "Download me"
-
-    def test_asset_types_preserved(self, basic_execution):
-        """Test that asset types are preserved through upload/download."""
-        ml = basic_execution._ml_object
-
-        with basic_execution.execute() as execution:
-            asset_path = execution.asset_file_path(
-                MLAsset.execution_asset,
-                "TypedAsset/typed.txt",
-                asset_types=ExecAssetType.model_file,
-            )
-            with asset_path.open("w") as f:
-                f.write("typed content")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        # Download and check types
-        config = ExecutionConfiguration(
-            description="Type Check",
-            workflow=basic_execution.configuration.workflow,
-        )
-        check_execution = ml.create_execution(config)
-
-        with TemporaryDirectory() as tmpdir:
-            downloaded = check_execution.download_asset(asset_rid, Path(tmpdir), update_catalog=False)
-            assert "Model_File" in downloaded.asset_types
-
-    def test_upload_progress_callback(self, basic_execution):
-        """Test that upload progress callback is invoked during upload."""
+    def test_stage_and_upload_assets(self, basic_execution):
+        """Staged assets get file paths and manifest entries, then upload with progress callbacks."""
         from deriva_ml import UploadProgress
 
         progress_updates = []
 
         def progress_callback(progress: UploadProgress) -> None:
-            progress_updates.append(
-                {
-                    "file_name": progress.file_name,
-                    "phase": progress.phase,
-                    "message": progress.message,
-                    "percent_complete": progress.percent_complete,
-                }
-            )
+            progress_updates.append({"phase": progress.phase, "message": progress.message})
 
         with basic_execution.execute() as execution:
-            # Create multiple assets to ensure we get progress updates
-            create_test_asset(execution, "file1.txt", "Content 1")
-            create_test_asset(execution, "file2.txt", "Content 2")
+            asset_path = create_test_asset(execution, "model1.txt", "Model 1")
+            assert asset_path.exists()
+            assert asset_path.asset_name == "Execution_Asset"
+            assert "Model_File" in asset_path.asset_types
 
-        # Upload with progress callback
-        uploaded_report = basic_execution.commit_output_assets(progress_callback=progress_callback)
-        uploaded = basic_execution.uploaded_assets
+            create_test_asset(execution, "model2.txt", "Model 2")
 
-        # Verify callback was invoked
-        assert len(progress_updates) > 0, "Progress callback should have been invoked"
-
-        # Verify we got updates with expected fields
-        for update in progress_updates:
-            assert "phase" in update
-            assert "message" in update
-
-        # Verify assets were still uploaded correctly
-        assert "deriva-ml/Execution_Asset" in uploaded
-        assert len(uploaded["deriva-ml/Execution_Asset"]) == 2
-
-    def test_list_asset_executions(self, basic_execution):
-        """Test listing executions associated with an asset."""
-        ml = basic_execution._ml_object
-
-        # Create and upload an asset
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "traced_asset.txt", "Traceable content")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        # Test list_asset_executions - should return ExecutionRecord objects
-        executions = ml.list_asset_executions(asset_rid)
-        assert len(executions) == 1
-        assert executions[0].execution_rid == basic_execution.execution_rid
-
-        # Test with asset_role filter
-        output_executions = ml.list_asset_executions(asset_rid, asset_role="Output")
-        assert len(output_executions) == 1
-
-        input_executions = ml.list_asset_executions(asset_rid, asset_role="Input")
-        assert len(input_executions) == 0
-
-        # Create a new execution that uses the asset as input
-        config = ExecutionConfiguration(
-            description="Input Test",
-            workflow=basic_execution.configuration.workflow,
-            assets=[asset_rid],
-        )
-        input_execution = ml.create_execution(config)
-
-        # Now test again - should have both associations
-        all_executions = ml.list_asset_executions(asset_rid)
-        assert len(all_executions) == 2
-
-        # Filter by role
-        output_only = ml.list_asset_executions(asset_rid, asset_role="Output")
-        assert len(output_only) == 1
-        assert output_only[0].execution_rid == basic_execution.execution_rid
-
-        input_only = ml.list_asset_executions(asset_rid, asset_role="Input")
-        assert len(input_only) == 1
-        assert input_only[0].execution_rid == input_execution.execution_rid
-
-    def test_asset_file_path_with_relative_path(self, basic_execution):
-        """Test that asset_file_path works correctly with relative paths.
-
-        This verifies that relative paths are resolved to absolute paths,
-        which is important when the current working directory changes
-        (e.g., in Hydra workflows).
-        """
-        with TemporaryDirectory() as tmpdir:
-            # Create a file with a relative path from tmpdir
-            tmpdir = Path(tmpdir)
-            subdir = tmpdir / "subdir"
-            subdir.mkdir()
-            test_file = subdir / "relative_test.txt"
-            test_file.write_text("Test content for relative path")
-
-            # Save original working directory
-            original_cwd = os.getcwd()
-
-            try:
-                # Change to tmpdir so we can use a relative path
-                os.chdir(tmpdir)
-
-                # Use a relative path
-                relative_path = Path("subdir/relative_test.txt")
-                assert relative_path.exists(), "Relative path should exist from tmpdir"
-
-                with basic_execution.execute() as execution:
-                    # Register the file using a relative path
-                    asset_path = execution.asset_file_path(
-                        MLAsset.execution_asset,
-                        relative_path,
-                        asset_types=ExecAssetType.model_file,
-                    )
-
-                    # The asset_path should exist and be a symlink to the original file
-                    assert asset_path.exists(), "Asset path should exist"
-
-                    # Verify the content is accessible
-                    content = asset_path.read_text()
-                    assert content == "Test content for relative path"
-
-                    # Change to a different directory and verify symlink still works
-                    os.chdir(original_cwd)
-
-                    # The symlink should still work because it points to an absolute path
-                    assert asset_path.exists(), "Asset path should still exist after cwd change"
-                    content_after_chdir = asset_path.read_text()
-                    assert content_after_chdir == "Test content for relative path"
-            finally:
-                os.chdir(original_cwd)
-
-    def test_asset_file_path_with_relative_path_copy(self, basic_execution):
-        """Test that asset_file_path copy mode works with relative paths."""
-        with TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
-            test_file = tmpdir / "copy_test.txt"
-            test_file.write_text("Content to copy")
-
-            original_cwd = os.getcwd()
-
-            try:
-                os.chdir(tmpdir)
-
-                relative_path = Path("copy_test.txt")
-
-                with basic_execution.execute() as execution:
-                    # Register with copy_file=True
-                    asset_path = execution.asset_file_path(
-                        MLAsset.execution_asset,
-                        relative_path,
-                        asset_types=ExecAssetType.model_file,
-                        copy_file=True,
-                    )
-
-                    assert asset_path.exists()
-                    # Should be a regular file, not a symlink
-                    assert not asset_path.is_symlink()
-                    assert asset_path.read_text() == "Content to copy"
-            finally:
-                os.chdir(original_cwd)
-
-
-# =============================================================================
-# TestAssetDescriptions - Asset Description Tests
-# =============================================================================
-
-
-class TestAssetDescriptions:
-    """Tests for asset description functionality."""
-
-    def test_get_metadata_description_direct(self):
-        """Test direct filename matches for metadata descriptions."""
-        assert Execution._get_metadata_description("configuration.json") is not None
-        assert "DerivaML execution configuration" in Execution._get_metadata_description("configuration.json")
-
-        assert Execution._get_metadata_description("config.yaml") is not None
-        assert "Resolved Hydra configuration" in Execution._get_metadata_description("config.yaml")
-
-        assert Execution._get_metadata_description("overrides.yaml") is not None
-        assert "Hydra overrides" in Execution._get_metadata_description("overrides.yaml")
-
-        assert Execution._get_metadata_description("hydra.yaml") is not None
-        assert "Hydra runtime config" in Execution._get_metadata_description("hydra.yaml")
-
-        assert Execution._get_metadata_description("uv.lock") is not None
-        assert "Python dependency lockfile" in Execution._get_metadata_description("uv.lock")
-
-    def test_get_metadata_description_hydra_renamed(self):
-        """Test hydra renamed files resolve to the original description."""
-        # Hydra renames files with a timestamp prefix: hydra-{timestamp}-{original_name}
-        desc = Execution._get_metadata_description("hydra-14-30-00-config.yaml")
-        assert desc is not None
-        assert "Resolved Hydra configuration" in desc
-
-        desc = Execution._get_metadata_description("hydra-09-15-42-overrides.yaml")
-        assert desc is not None
-        assert "Hydra overrides" in desc
-
-        desc = Execution._get_metadata_description("hydra-23-59-59-hydra.yaml")
-        assert desc is not None
-        assert "Hydra runtime config" in desc
-
-    def test_get_metadata_description_environment_snapshot(self):
-        """Test environment snapshot files are recognized."""
-        desc = Execution._get_metadata_description("environment_snapshot_20260401_143000.txt")
-        assert desc is not None
-        assert "Runtime environment snapshot" in desc
-
-        # Different timestamp
-        desc = Execution._get_metadata_description("environment_snapshot_20250101_000000.txt")
-        assert desc is not None
-        assert "Runtime environment snapshot" in desc
-
-    def test_get_metadata_description_unknown(self):
-        """Test that unknown files return None."""
-        assert Execution._get_metadata_description("unknown_file.txt") is None
-        assert Execution._get_metadata_description("random.json") is None
-        assert Execution._get_metadata_description("model_weights.pt") is None
-
-    def test_asset_file_path_with_description(self, basic_execution):
-        """Test that description is stored in manifest when passed to asset_file_path."""
-        with basic_execution.execute() as execution:
-            path = execution.asset_file_path(
+            # A description passed to asset_file_path is stored in the manifest.
+            described = execution.asset_file_path(
                 MLAsset.execution_asset,
                 "predictions.csv",
                 asset_types=ExecAssetType.model_file,
                 description="Model predictions on test set",
             )
-            path.write_text("pred1,pred2")
-
-            # Check manifest has the description
-            manifest = execution._get_manifest()
-            entry = manifest.assets["Execution_Asset/predictions.csv"]
+            described.write_text("pred1,pred2")
+            entry = execution._get_manifest().assets["Execution_Asset/predictions.csv"]
             assert entry.description == "Model predictions on test set"
+
+        basic_execution.commit_output_assets(progress_callback=progress_callback)
+        uploaded = basic_execution.uploaded_assets
+        assert len(uploaded["deriva-ml/Execution_Asset"]) == 3
+
+        assert len(progress_updates) > 0, "Progress callback should have been invoked"
+        for update in progress_updates:
+            assert "phase" in update
+            assert "message" in update
+
+    def test_asset_roundtrip(self, basic_execution, tmp_path):
+        """An uploaded asset downloads with its bytes and types, and its input/output roles are listed."""
+        ml = basic_execution._ml_object
+
+        with basic_execution.execute() as execution:
+            create_test_asset(execution, "downloadable.txt", "Download me")
+
+        basic_execution.commit_output_assets()
+        uploaded = basic_execution.uploaded_assets
+        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
+
+        # list_asset_executions: only the producing execution so far.
+        executions = ml.list_asset_executions(asset_rid)
+        assert len(executions) == 1
+        assert executions[0].execution_rid == basic_execution.execution_rid
+        assert len(ml.list_asset_executions(asset_rid, asset_role="Output")) == 1
+        assert len(ml.list_asset_executions(asset_rid, asset_role="Input")) == 0
+
+        # Download it in a new execution: bytes and asset types survive the round trip.
+        download_execution = ml.create_execution(
+            ExecutionConfiguration(description="Download Test", workflow=basic_execution.configuration.workflow)
+        )
+        download_dir = tmp_path / "download"
+        download_dir.mkdir()
+        downloaded = download_execution.download_asset(asset_rid, download_dir, update_catalog=False)
+        assert downloaded.exists()
+        assert downloaded.name == "downloadable.txt"
+        assert downloaded.read_text() == "Download me"
+        assert "Model_File" in downloaded.asset_types
+
+        # An execution that takes the asset as input adds an Input association.
+        input_execution = ml.create_execution(
+            ExecutionConfiguration(
+                description="Input Test",
+                workflow=basic_execution.configuration.workflow,
+                assets=[asset_rid],
+            )
+        )
+        assert len(ml.list_asset_executions(asset_rid)) == 2
+        output_only = ml.list_asset_executions(asset_rid, asset_role="Output")
+        assert [e.execution_rid for e in output_only] == [basic_execution.execution_rid]
+        input_only = ml.list_asset_executions(asset_rid, asset_role="Input")
+        assert [e.execution_rid for e in input_only] == [input_execution.execution_rid]
+
+    def test_asset_file_path_with_relative_path(self, basic_execution, tmp_path, monkeypatch):
+        """Relative paths resolve to absolute ones, so the staged asset survives a cwd change.
+
+        This is important when the current working directory changes (e.g., in
+        Hydra workflows). Covers both the default symlink mode and ``copy_file=True``.
+        """
+        original_cwd = Path.cwd()
+        source_dir = tmp_path / "source"
+        (source_dir / "subdir").mkdir(parents=True)
+        (source_dir / "subdir" / "relative_test.txt").write_text("Test content for relative path")
+        (source_dir / "copy_test.txt").write_text("Content to copy")
+
+        monkeypatch.chdir(source_dir)
+        with basic_execution.execute() as execution:
+            linked = execution.asset_file_path(
+                MLAsset.execution_asset,
+                Path("subdir/relative_test.txt"),
+                asset_types=ExecAssetType.model_file,
+            )
+            assert linked.exists(), "Asset path should exist"
+            assert linked.read_text() == "Test content for relative path"
+
+            copied = execution.asset_file_path(
+                MLAsset.execution_asset,
+                Path("copy_test.txt"),
+                asset_types=ExecAssetType.model_file,
+                copy_file=True,
+            )
+            assert copied.exists()
+            assert not copied.is_symlink(), "copy_file=True should produce a regular file"
+            assert copied.read_text() == "Content to copy"
+
+            # The symlink points to an absolute path, so it still works from another directory.
+            monkeypatch.chdir(original_cwd)
+            assert linked.exists(), "Asset path should still exist after cwd change"
+            assert linked.read_text() == "Test content for relative path"
 
 
 # =============================================================================
@@ -1024,195 +737,104 @@ class TestAssetDescriptions:
 class TestAssetCaching:
     """Tests for per-asset checksum-based caching."""
 
-    def test_cache_miss_then_hit(self, basic_execution):
-        """Test that first download caches the asset and second uses the cache."""
+    def test_download_asset_cache_modes(self, basic_execution, tmp_path):
+        """``use_cache=False`` leaves no cache; the first cached download fills it and the second hits it."""
         ml = basic_execution._ml_object
+        workflow = basic_execution.configuration.workflow
 
-        # Upload an asset
         with basic_execution.execute() as execution:
             create_test_asset(execution, "weights.bin", "large model weights")
+        basic_execution.commit_output_assets()
+        asset_rid = basic_execution.uploaded_assets["deriva-ml/Execution_Asset"][0].asset_rid
 
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
+        def download(description: str, name: str, use_cache: bool) -> Path:
+            exe = ml.create_execution(ExecutionConfiguration(description=description, workflow=workflow))
+            dest = tmp_path / name
+            dest.mkdir()
+            return exe.download_asset(asset_rid, dest, update_catalog=False, use_cache=use_cache)
+
+        cache_assets_dir = ml.cache_dir / "assets"
+
+        # use_cache=False: a regular file, and no cache directory entries.
+        plain = download("No Cache Download", "plain", use_cache=False)
+        assert plain.exists()
+        assert not plain.is_symlink(), "Without cache, file should be a regular file"
+        assert plain.read_text() == "large model weights"
+        assert not cache_assets_dir.exists() or list(cache_assets_dir.iterdir()) == []
 
         # First download with use_cache=True (cache miss — downloads and caches)
-        config1 = ExecutionConfiguration(
-            description="Cache Miss Download",
-            workflow=basic_execution.configuration.workflow,
-        )
-        exec1 = ml.create_execution(config1)
+        miss = download("Cache Miss Download", "miss", use_cache=True)
+        assert miss.exists()
+        assert miss.is_symlink(), "After cache miss, file should be symlinked from cache"
+        assert miss.read_text() == "large model weights"
 
-        with TemporaryDirectory() as tmpdir1:
-            result1 = exec1.download_asset(asset_rid, Path(tmpdir1), update_catalog=False, use_cache=True)
-            assert result1.exists()
-            assert result1.is_symlink(), "After cache miss, file should be symlinked from cache"
-            with result1.open() as f:
-                assert f.read() == "large model weights"
-
-        # Verify the cache directory was created
-        cache_assets_dir = ml.cache_dir / "assets"
-        assert cache_assets_dir.exists()
         cache_entries = list(cache_assets_dir.iterdir())
         assert len(cache_entries) == 1
-        cache_entry = cache_entries[0]
-        assert cache_entry.name.startswith(asset_rid)
-        cached_file = cache_entry / "weights.bin"
+        assert cache_entries[0].name.startswith(asset_rid)
+        cached_file = cache_entries[0] / "weights.bin"
         assert cached_file.exists()
         assert not cached_file.is_symlink(), "Cached file itself should not be a symlink"
-        with cached_file.open() as f:
-            assert f.read() == "large model weights"
+        assert cached_file.read_text() == "large model weights"
 
         # Second download with use_cache=True (cache hit — symlinks without download)
-        config2 = ExecutionConfiguration(
-            description="Cache Hit Download",
-            workflow=basic_execution.configuration.workflow,
-        )
-        exec2 = ml.create_execution(config2)
+        hit = download("Cache Hit Download", "hit", use_cache=True)
+        assert hit.is_symlink(), "Cache hit should produce a symlink"
+        assert hit.resolve() == cached_file.resolve()
+        assert hit.read_text() == "large model weights"
+        assert len(list(cache_assets_dir.iterdir())) == 1
 
-        with TemporaryDirectory() as tmpdir2:
-            result2 = exec2.download_asset(asset_rid, Path(tmpdir2), update_catalog=False, use_cache=True)
-            assert result2.exists()
-            assert result2.is_symlink(), "Cache hit should produce a symlink"
-            # Symlink should point to the same cached file
-            assert result2.resolve() == cached_file.resolve()
-            with result2.open() as f:
-                assert f.read() == "large model weights"
-
-    def test_no_cache_by_default(self, basic_execution):
-        """Test that assets are not cached when use_cache=False."""
+    def test_asset_specs_in_configuration(self, basic_execution):
+        """Plain RID strings in ``assets`` are not cached; ``AssetSpec(cache=True)`` is, alone or mixed."""
         ml = basic_execution._ml_object
+        workflow = basic_execution.configuration.workflow
 
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "ephemeral.txt", "not cached")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        config = ExecutionConfiguration(
-            description="No Cache Download",
-            workflow=basic_execution.configuration.workflow,
-        )
-        dl_execution = ml.create_execution(config)
-
-        with TemporaryDirectory() as tmpdir:
-            result = dl_execution.download_asset(asset_rid, Path(tmpdir), update_catalog=False, use_cache=False)
-            assert result.exists()
-            assert not result.is_symlink(), "Without cache, file should be a regular file"
-            with result.open() as f:
-                assert f.read() == "not cached"
-
-        # Verify no cache directory was created for assets
-        cache_assets_dir = ml.cache_dir / "assets"
-        if cache_assets_dir.exists():
-            assert len(list(cache_assets_dir.iterdir())) == 0
-
-    def test_cache_via_execution_configuration(self, basic_execution):
-        """Test that AssetSpec(cache=True) in ExecutionConfiguration triggers caching."""
-        from deriva_ml.asset.aux_classes import AssetSpec
-
-        ml = basic_execution._ml_object
-
-        # Upload an asset
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "config_cached.txt", "cached via config")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        # Create execution with AssetSpec(cache=True) in the config
-        config = ExecutionConfiguration(
-            description="Config Cache Test",
-            workflow=basic_execution.configuration.workflow,
-            assets=[AssetSpec(rid=asset_rid, cache=True)],
-        )
-        cache_execution = ml.create_execution(config)
-
-        # The asset should have been downloaded and cached during initialization
-        assert "Execution_Asset" in cache_execution.asset_paths
-        asset_path = cache_execution.asset_paths["Execution_Asset"][0]
-        assert asset_path.exists()
-        assert asset_path.is_symlink(), "Asset from config with cache=True should be symlinked"
-        with asset_path.open() as f:
-            assert f.read() == "cached via config"
-
-        # Verify cache was populated
-        cache_assets_dir = ml.cache_dir / "assets"
-        assert cache_assets_dir.exists()
-        cache_entries = list(cache_assets_dir.iterdir())
-        assert len(cache_entries) == 1
-
-    def test_uncached_asset_in_config(self, basic_execution):
-        """Test that plain RID strings in ExecutionConfiguration do not cache."""
-        ml = basic_execution._ml_object
-
-        with basic_execution.execute() as execution:
-            create_test_asset(execution, "plain_rid.txt", "not cached")
-
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        asset_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-
-        # Create execution with plain RID string (no caching)
-        config = ExecutionConfiguration(
-            description="Plain RID Test",
-            workflow=basic_execution.configuration.workflow,
-            assets=[asset_rid],
-        )
-        plain_execution = ml.create_execution(config)
-
-        assert "Execution_Asset" in plain_execution.asset_paths
-        asset_path = plain_execution.asset_paths["Execution_Asset"][0]
-        assert asset_path.exists()
-        assert not asset_path.is_symlink(), "Plain RID should not produce a symlink"
-
-        # Verify no asset cache was created
-        cache_assets_dir = ml.cache_dir / "assets"
-        if cache_assets_dir.exists():
-            assert len(list(cache_assets_dir.iterdir())) == 0
-
-    def test_mixed_cached_and_uncached(self, basic_execution):
-        """Test mixed AssetSpec(cache=True) and plain RIDs in same execution."""
-        from deriva_ml.asset.aux_classes import AssetSpec
-
-        ml = basic_execution._ml_object
-
-        # Upload two assets
         with basic_execution.execute() as execution:
             create_test_asset(execution, "cached.txt", "I am cached")
             create_test_asset(execution, "uncached.txt", "I am not cached")
+        basic_execution.commit_output_assets()
+        rids = {
+            ml._retrieve_rid(u.asset_rid)["Filename"]: u.asset_rid
+            for u in basic_execution.uploaded_assets["deriva-ml/Execution_Asset"]
+        }
+        cached_rid, uncached_rid = rids["cached.txt"], rids["uncached.txt"]
 
-        uploaded_report = basic_execution.commit_output_assets()
-        uploaded = basic_execution.uploaded_assets
-        cached_rid = uploaded["deriva-ml/Execution_Asset"][0].asset_rid
-        uncached_rid = uploaded["deriva-ml/Execution_Asset"][1].asset_rid
+        cache_assets_dir = ml.cache_dir / "assets"
 
-        # Create execution with mixed assets
-        config = ExecutionConfiguration(
-            description="Mixed Cache Test",
-            workflow=basic_execution.configuration.workflow,
-            assets=[
-                AssetSpec(rid=cached_rid, cache=True),
-                uncached_rid,  # plain string
-            ],
+        # A plain RID string does not cache.
+        plain_execution = ml.create_execution(
+            ExecutionConfiguration(description="Plain RID Test", workflow=workflow, assets=[uncached_rid])
         )
-        mixed_execution = ml.create_execution(config)
+        asset_path = plain_execution.asset_paths["Execution_Asset"][0]
+        assert asset_path.exists()
+        assert not asset_path.is_symlink(), "Plain RID should not produce a symlink"
+        assert not cache_assets_dir.exists() or list(cache_assets_dir.iterdir()) == []
 
+        # AssetSpec(cache=True) is downloaded and cached during initialization.
+        cache_execution = ml.create_execution(
+            ExecutionConfiguration(
+                description="Config Cache Test", workflow=workflow, assets=[AssetSpec(rid=cached_rid, cache=True)]
+            )
+        )
+        asset_path = cache_execution.asset_paths["Execution_Asset"][0]
+        assert asset_path.exists()
+        assert asset_path.is_symlink(), "Asset from config with cache=True should be symlinked"
+        assert asset_path.read_text() == "I am cached"
+        assert len(list(cache_assets_dir.iterdir())) == 1
+
+        # Mixed: only the cache=True asset is a symlink; no second cache entry appears.
+        mixed_execution = ml.create_execution(
+            ExecutionConfiguration(
+                description="Mixed Cache Test",
+                workflow=workflow,
+                assets=[AssetSpec(rid=cached_rid, cache=True), uncached_rid],
+            )
+        )
         paths = mixed_execution.asset_paths["Execution_Asset"]
         assert len(paths) == 2
-
-        # Find which path corresponds to which RID
-        cached_path = next(p for p in paths if p.asset_rid == cached_rid)
-        uncached_path = next(p for p in paths if p.asset_rid == uncached_rid)
-
-        assert cached_path.is_symlink(), "Cached asset should be a symlink"
-        assert not uncached_path.is_symlink(), "Uncached asset should be a regular file"
-
-        # Verify only one cache entry was created
-        cache_assets_dir = ml.cache_dir / "assets"
-        assert cache_assets_dir.exists()
+        assert next(p for p in paths if p.asset_rid == cached_rid).is_symlink(), "Cached asset should be a symlink"
+        assert not next(p for p in paths if p.asset_rid == uncached_rid).is_symlink(), (
+            "Uncached asset should be a regular file"
+        )
         assert len(list(cache_assets_dir.iterdir())) == 1
 
     def test_two_inputs_same_filename_do_not_collide(self, workflow_terms, test_workflow):
@@ -1253,7 +875,7 @@ class TestAssetCaching:
             )
             with asset_path.open("w") as f:
                 f.write("producer-a-bytes")
-        uploaded_a_report = upload_a.commit_output_assets()
+        upload_a.commit_output_assets()
         uploaded_a = upload_a.uploaded_assets
         rid_a = uploaded_a["deriva-ml/Execution_Asset"][0].asset_rid
 
@@ -1271,7 +893,7 @@ class TestAssetCaching:
             )
             with asset_path.open("w") as f:
                 f.write("producer-b-bytes")
-        uploaded_b_report = upload_b.commit_output_assets()
+        upload_b.commit_output_assets()
         uploaded_b = upload_b.uploaded_assets
         rid_b = uploaded_b["deriva-ml/Execution_Asset"][0].asset_rid
 
@@ -1363,67 +985,63 @@ class TestExecutionDatasets:
             # Producer is recorded via Dataset_Version.Execution.
             assert ml._producer_of_dataset(dataset.dataset_rid) == execution.execution_rid
 
-    def test_download_dataset_in_execution(self, dataset_test, tmp_path):
-        """Test downloading a dataset within an execution."""
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
+    def test_execution_with_dataset_and_outputs(self, demo_catalog):
+        """A complete execution: dataset input, output asset, output dataset, commit."""
+        ml = demo_catalog.ml
+        dataset = demo_catalog.dataset_description.dataset
 
-        ml.add_term(vc.asset_type, "Test Model", description="Model for test")
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Test workflow")
-
-        dataset_rid = dataset_test.dataset_description.dataset.dataset_rid
         workflow = ml.create_workflow(
-            name="Dataset Download Test",
+            name="Integration Test Workflow",
             workflow_type="Test Workflow",
-            description="Test dataset download",
+            description="Full integration test",
         )
-
         config = ExecutionConfiguration(
-            datasets=[
-                DatasetSpec(
-                    rid=dataset_rid,
-                    version=dataset_test.dataset_description.dataset.current_version,
-                ),
-            ],
-            description="Download Test",
+            datasets=[DatasetSpec(rid=dataset.dataset_rid, version=dataset.current_version)],
+            description="Integration Test Execution",
+            workflow=workflow,
+        )
+        execution = ml.create_execution(config)
+
+        with execution.execute() as exe:
+            # The input dataset is available; DatasetCollection supports RID-keyed lookup.
+            assert len(exe.datasets) == 1
+            assert exe.datasets[dataset.dataset_rid].dataset_rid == dataset.dataset_rid
+
+            create_test_asset(exe, "integration_output.txt", "Integration test output")
+
+            new_dataset = exe.create_dataset(
+                dataset_types=["File"],
+                description="Output dataset from integration test",
+            )
+            assert new_dataset is not None
+
+        execution.commit_output_assets()
+        assert "deriva-ml/Execution_Asset" in execution.uploaded_assets
+
+        # Phase 2 lifecycle: commit_output_assets → Uploaded (legacy Completed).
+        assert get_execution_status(ml, execution.execution_rid) == "Uploaded"
+
+    def test_execution_with_multiple_datasets(self, demo_catalog):
+        """An execution can take several dataset specifications."""
+        ml = demo_catalog.ml
+
+        all_datasets = list(ml.find_datasets())
+        assert len(all_datasets) >= 2
+
+        workflow = ml.create_workflow(
+            name="Multi-Dataset Test",
+            workflow_type="Test Workflow",
+            description="Test multiple datasets",
+        )
+        config = ExecutionConfiguration(
+            datasets=[DatasetSpec(rid=ds.dataset_rid, version=ds.current_version) for ds in all_datasets[:2]],
+            description="Multi-Dataset Execution",
             workflow=workflow,
         )
 
         execution = ml.create_execution(config)
         with execution.execute() as exe:
-            assert len(exe.datasets) == 1
-            # DatasetCollection supports both RID-keyed lookup and iteration
-            assert exe.datasets[dataset_rid].dataset_rid == dataset_rid
-
-    def test_execution_with_multiple_datasets(self, dataset_test, tmp_path):
-        """Test execution with multiple dataset specifications."""
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-
-        ml.add_term(vc.asset_type, "Test Model", description="Model")
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Workflow")
-
-        # Get all available datasets
-        all_datasets = list(ml.find_datasets())
-
-        if len(all_datasets) >= 2:
-            workflow = ml.create_workflow(
-                name="Multi-Dataset Test",
-                workflow_type="Test Workflow",
-                description="Test multiple datasets",
-            )
-
-            config = ExecutionConfiguration(
-                datasets=[DatasetSpec(rid=ds.dataset_rid, version=ds.current_version) for ds in all_datasets[:2]],
-                description="Multi-Dataset Execution",
-                workflow=workflow,
-            )
-
-            execution = ml.create_execution(config)
-            with execution.execute() as exe:
-                assert len(exe.datasets) == 2
+            assert len(exe.datasets) == 2
 
 
 # =============================================================================
@@ -1434,31 +1052,30 @@ class TestExecutionDatasets:
 class TestExecutionFeatures:
     """Tests for feature record management within executions."""
 
-    def test_add_features(self, feature_setup, test_workflow):
-        """Test adding feature records to an execution."""
-        ml = feature_setup
+    def test_add_features(self, demo_catalog):
+        """Feature records added in an execution are uploaded on commit."""
+        ml = demo_catalog.ml
+        ml.create_feature(
+            "Subject",
+            "TestScore",
+            metadata=[ColumnDefinition(name="Score", type=BuiltinTypes.int2, nullok=False)],
+        )
 
-        # Get feature record class - dynamically generated with Subject and Score fields
-        # Feature_Name has a default, so we only need Subject and Score
+        # Feature record class - dynamically generated with Subject and Score fields.
+        # Feature_Name has a default, so we only need Subject and Score.
         SubjectTestScoreFeature = ml.feature_record_class("Subject", "TestScore")
 
-        # Create subjects to attach features to
-        pb = ml.pathBuilder()
-        subjects = list(pb.schemas[ml.default_schema].Subject.entities().fetch())
+        subjects = list(ml.pathBuilder().schemas[ml.default_schema].Subject.entities().fetch())
+        assert len(subjects) >= 3
 
-        if not subjects:
-            pytest.skip("No subjects in catalog for feature testing")
-
-        config = ExecutionConfiguration(
-            description="Feature Test",
-            workflow=test_workflow,
+        workflow = ml.create_workflow(
+            name="Feature Test Workflow",
+            workflow_type="Test Workflow",
+            description="A test workflow for feature testing",
         )
-        execution = ml.create_execution(config)
+        execution = ml.create_execution(ExecutionConfiguration(description="Feature Test", workflow=workflow))
 
         with execution.execute() as exe:
-            # The feature class expects: Subject (target table RID) and Score (metadata)
-            # Feature_Name has a default value set by the feature definition
-            # Note: SubjectTestScoreFeature is dynamically created by pydantic
             features = [
                 SubjectTestScoreFeature(Subject=s["RID"], Score=(i + 1) * 10)  # type: ignore[call-arg]
                 for i, s in enumerate(subjects[:3])
@@ -1467,10 +1084,11 @@ class TestExecutionFeatures:
 
         execution.commit_output_assets()
 
-        # Verify features were uploaded. Phase 2 lifecycle:
-        # commit_output_assets advances Stopped → Pending_Upload → Uploaded.
-        status = get_execution_status(ml, execution.execution_rid)
-        assert status == "Uploaded"
+        # Phase 2 lifecycle: commit_output_assets advances Stopped → Pending_Upload → Uploaded.
+        assert get_execution_status(ml, execution.execution_rid) == "Uploaded"
+        # The three values reached the catalog.
+        values = list(ml.feature_values("Subject", "TestScore"))
+        assert sorted(v.Score for v in values) == [10, 20, 30]
 
 
 # =============================================================================
@@ -1517,193 +1135,20 @@ class TestExecutionDryRun:
 class TestExecutionErrors:
     """Tests for error handling in executions."""
 
-    def test_invalid_asset_rid_download(self, basic_execution):
-        """Test downloading with an invalid asset RID."""
+    def test_execution_errors(self, basic_execution, tmp_path):
+        """Invalid inputs raise: a bad asset RID, a missing table, and an execution without a workflow."""
+        ml = basic_execution._ml_object
+
         with basic_execution.execute() as execution:
-            with TemporaryDirectory() as tmpdir:
-                with pytest.raises(Exception):  # Could be DerivaMLException or HTTP error
-                    execution.download_asset("invalid-rid", Path(tmpdir))
+            with pytest.raises(Exception):  # Could be DerivaMLException or HTTP error
+                execution.download_asset("invalid-rid", tmp_path)
 
-    def test_execution_without_workflow(self, test_ml):
-        """Test that execution requires a workflow."""
-        ml = test_ml
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Test")
-
-        config = ExecutionConfiguration(description="No Workflow")
-
-        # Should raise or handle gracefully
-        with pytest.raises(Exception):
-            ml.create_execution(config)
-
-    def test_table_path_invalid_table(self, basic_execution):
-        """Test table_path with invalid table name."""
-        with basic_execution.execute() as execution:
             with pytest.raises(DerivaMLException):
                 execution.table_path("NonExistentTable")
 
-
-# =============================================================================
-# TestExecutionIntegration - Integration Tests
-# =============================================================================
-
-
-class TestExecutionIntegration:
-    """Integration tests combining multiple execution features."""
-
-    def test_full_execution_workflow(self, dataset_test, tmp_path):
-        """Test a complete execution workflow with datasets and assets."""
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-
-        # Setup
-        ml.add_term(vc.asset_type, "Test Model", description="Model")
-        ml.add_term(vc.workflow_type, "Test Workflow", description="Workflow")
-
-        dataset_rid = dataset_test.dataset_description.dataset.dataset_rid
-
-        workflow = ml.create_workflow(
-            name="Integration Test Workflow",
-            workflow_type="Test Workflow",
-            description="Full integration test",
-        )
-
-        # Create execution with dataset
-        config = ExecutionConfiguration(
-            datasets=[
-                DatasetSpec(
-                    rid=dataset_rid,
-                    version=dataset_test.dataset_description.dataset.current_version,
-                ),
-            ],
-            description="Integration Test Execution",
-            workflow=workflow,
-        )
-
-        execution = ml.create_execution(config)
-
-        with execution.execute() as exe:
-            # Verify dataset is available
-            assert len(exe.datasets) == 1
-
-            # Create output asset
-            create_test_asset(exe, "integration_output.txt", "Integration test output")
-
-            # Create a new dataset
-            new_dataset = exe.create_dataset(
-                dataset_types=["File"],
-                description="Output dataset from integration test",
-            )
-            assert new_dataset is not None
-
-        # Upload and verify completion
-        uploaded_report = execution.commit_output_assets()
-        uploaded = execution.uploaded_assets
-        assert "deriva-ml/Execution_Asset" in uploaded
-
-        # Phase 2 lifecycle: commit_output_assets → Uploaded (legacy Completed).
-        status = get_execution_status(ml, execution.execution_rid)
-        assert status == "Uploaded"
-
-
-# =============================================================================
-# TestWorkflowDocker - Docker Environment Tests
-# =============================================================================
-
-
-class TestWorkflowDocker:
-    """Tests for workflow creation in Docker environments (no git repo)."""
-
-    def test_workflow_docker_environment(self, monkeypatch):
-        """Test workflow creation with Docker environment variables."""
-        from deriva_ml.execution.workflow import Workflow
-
-        # Set Docker environment variables
-        monkeypatch.setenv("DERIVA_MCP_IN_DOCKER", "true")
-        monkeypatch.setenv("DERIVA_MCP_VERSION", "1.2.3")
-        monkeypatch.setenv("DERIVA_MCP_GIT_COMMIT", "abc123def")
-        monkeypatch.setenv("DERIVA_MCP_IMAGE_NAME", "ghcr.io/test/image")
-        # Clear image digest to test git commit fallback
-        monkeypatch.delenv("DERIVA_MCP_IMAGE_DIGEST", raising=False)
-
-        # Create workflow - should not fail even without git
-        workflow = Workflow(
-            name="Docker Test Workflow",
-            workflow_type="Test",
-            description="Test workflow in Docker",
-        )
-
-        assert workflow.version == "1.2.3"
-        assert workflow.checksum == "abc123def"
-        # Without image digest, URL falls back to source repo with git commit
-        assert "abc123def" in workflow.url
-        assert "deriva-ml-mcp" in workflow.url
-
-    def test_workflow_docker_with_image_digest(self, monkeypatch):
-        """Test workflow with Docker image digest as checksum."""
-        from deriva_ml.execution.workflow import Workflow
-
-        # Set Docker environment with image digest
-        monkeypatch.setenv("DERIVA_MCP_IN_DOCKER", "true")
-        monkeypatch.setenv("DERIVA_MCP_VERSION", "2.0.0")
-        monkeypatch.setenv("DERIVA_MCP_GIT_COMMIT", "abc123")
-        monkeypatch.setenv("DERIVA_MCP_IMAGE_DIGEST", "sha256:deadbeef123456")
-        monkeypatch.setenv("DERIVA_MCP_IMAGE_NAME", "ghcr.io/org/repo")
-
-        workflow = Workflow(
-            name="Digest Test",
-            workflow_type="Test",
-        )
-
-        # Image digest should be used as checksum (takes precedence over git commit)
-        assert workflow.checksum == "sha256:deadbeef123456"
-        # URL should use digest format
-        assert workflow.url == "ghcr.io/org/repo@sha256:deadbeef123456"
-
-    def test_workflow_docker_minimal_env(self, monkeypatch):
-        """Test workflow with minimal Docker environment (only IN_DOCKER set)."""
-        from deriva_ml.execution.workflow import Workflow
-
-        # Only set the Docker flag, no other env vars
-        monkeypatch.setenv("DERIVA_MCP_IN_DOCKER", "true")
-        # Clear any existing env vars
-        monkeypatch.delenv("DERIVA_MCP_VERSION", raising=False)
-        monkeypatch.delenv("DERIVA_MCP_GIT_COMMIT", raising=False)
-        monkeypatch.delenv("DERIVA_MCP_IMAGE_DIGEST", raising=False)
-
-        workflow = Workflow(
-            name="Minimal Docker Test",
-            workflow_type="Test",
-        )
-
-        # Should still create workflow without failing
-        assert workflow.name == "Minimal Docker Test"
-        assert workflow.version == ""
-        assert workflow.checksum == ""
-        # URL should fall back to default source URL
-        assert "deriva-ml-mcp" in workflow.url
-
-    def test_workflow_docker_explicit_values_preserved(self, monkeypatch):
-        """Test that explicitly provided values are preserved in Docker mode."""
-        from deriva_ml.execution.workflow import Workflow
-
-        monkeypatch.setenv("DERIVA_MCP_IN_DOCKER", "true")
-        monkeypatch.setenv("DERIVA_MCP_VERSION", "env-version")
-        monkeypatch.setenv("DERIVA_MCP_GIT_COMMIT", "env-commit")
-
-        # Provide explicit values
-        workflow = Workflow(
-            name="Explicit Values Test",
-            workflow_type="Test",
-            version="explicit-version",
-            url="https://example.com/workflow",
-            checksum="explicit-checksum",
-        )
-
-        # Explicit values should be preserved, not overwritten by env vars
-        assert workflow.version == "explicit-version"
-        assert workflow.url == "https://example.com/workflow"
-        assert workflow.checksum == "explicit-checksum"
+        # An execution requires a workflow.
+        with pytest.raises(DerivaMLException, match="Workflow must be specified"):
+            ml.create_execution(ExecutionConfiguration(description="No Workflow"))
 
 
 # =============================================================================
@@ -1711,352 +1156,193 @@ class TestWorkflowDocker:
 # =============================================================================
 
 
+@pytest.fixture(scope="module")
+def nesting(ground_states, tmp_path_factory, request):
+    """One catalog with every parent/child shape the nesting tests read.
+
+    The tests below only read these executions (and the dry-run test writes
+    nothing), so the scenario is built once per module on a private lease;
+    teardown fails the module if the catalog's snaptime moved.
+
+    Yields:
+        A namespace with ``ml``, ``workflow`` and the executions:
+        ``pair`` (parent, child; sequence 0), ``by_rid`` (parent, child; added
+        by RID, sequence 1), ``ordered`` (parent, children at sequences 0-2),
+        ``chain`` (grandparent, parent, child), ``parallel`` (parent,
+        children with null sequence) and ``solo`` (not nested).
+    """
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("nesting"))
+    try:
+        ml = lease.ml
+        ml.add_term(vc.asset_type, "Test Model", description="Model for our Test workflow")
+        ml.add_term(vc.workflow_type, "Test Workflow", description="A ML Workflow that uses Deriva ML API")
+        workflow = ml.create_workflow(
+            name="Test Workflow",
+            workflow_type="Test Workflow",
+            description="A test workflow for execution testing",
+        )
+
+        def new(description: str):
+            return ml.create_execution(ExecutionConfiguration(description=description, workflow=workflow))
+
+        pair = SimpleNamespace(parent=new("Parent Execution (Sweep)"), child=new("Child Execution (Run 1)"))
+        pair.parent.add_nested_execution(pair.child, sequence=0)
+
+        by_rid = SimpleNamespace(parent=new("Parent"), child=new("Child"))
+        by_rid.parent.add_nested_execution(by_rid.child.execution_rid, sequence=1)
+
+        ordered = SimpleNamespace(parent=new("Parent Sweep"), children=[new(f"Child Run {i}") for i in range(3)])
+        for i, child in enumerate(ordered.children):
+            ordered.parent.add_nested_execution(child, sequence=i)
+
+        chain = SimpleNamespace(grandparent=new("Grandparent"), parent=new("Parent"), child=new("Child"))
+        chain.grandparent.add_nested_execution(chain.parent, sequence=0)
+        chain.parent.add_nested_execution(chain.child, sequence=0)
+
+        parallel = SimpleNamespace(
+            parent=new("Parallel Parent"), children=[new(f"Parallel Child {i}") for i in range(3)]
+        )
+        for child in parallel.children:
+            parallel.parent.add_nested_execution(child, sequence=None)
+
+        solo = new("Lookup Test")
+
+        before = lease.snaptime()
+        yield SimpleNamespace(
+            ml=ml,
+            workflow=workflow,
+            pair=pair,
+            by_rid=by_rid,
+            ordered=ordered,
+            chain=chain,
+            parallel=parallel,
+            solo=solo,
+        )
+        after = lease.snaptime()
+    finally:
+        ground_states.release(lease)
+    if after != before:
+        pytest.fail(f"{request.module.__name__} modified its shared nesting scenario (snaptime {before} -> {after})")
+
+
+def nested_rows(ml: DerivaML, parent_rid: str) -> list[dict]:
+    """Return the ``Execution_Execution`` rows whose parent is ``parent_rid``.
+
+    Args:
+        ml: The ``DerivaML`` bound to the catalog.
+        parent_rid: RID of the parent execution.
+
+    Returns:
+        The association rows.
+
+    Example:
+        >>> rows = nested_rows(ml, parent.execution_rid)  # doctest: +SKIP
+    """
+    exec_exec = ml.pathBuilder().schemas[ml.ml_schema].Execution_Execution
+    return list(exec_exec.filter(exec_exec.Execution == parent_rid).entities().fetch())
+
+
 class TestExecutionNesting:
-    """Tests for execution nesting (parent-child relationships)."""
+    """Tests for execution nesting (parent-child relationships), reading the ``nesting`` scenario."""
 
-    def test_add_nested_execution(self, workflow_terms, test_workflow):
-        """Test adding a nested execution to a parent."""
-        ml = workflow_terms
+    def test_add_nested_execution(self, nesting):
+        """Adding a nested execution records the association with its sequence."""
+        pair = nesting.pair
+        rows = nested_rows(nesting.ml, pair.parent.execution_rid)
 
-        # Create parent execution
-        parent_config = ExecutionConfiguration(
-            description="Parent Execution (Sweep)",
-            workflow=test_workflow,
+        assert len(rows) == 1
+        assert rows[0]["Nested_Execution"] == pair.child.execution_rid
+        assert rows[0]["Sequence"] == 0
+
+    def test_add_nested_execution_by_rid(self, nesting):
+        """A nested execution can be added by RID instead of by object."""
+        rows = nested_rows(nesting.ml, nesting.by_rid.parent.execution_rid)
+
+        assert len(rows) == 1
+        assert rows[0]["Nested_Execution"] == nesting.by_rid.child.execution_rid
+        assert rows[0]["Sequence"] == 1
+
+    def test_add_multiple_nested_executions(self, nesting):
+        """Several nested executions keep their sequence numbers."""
+        rows = nested_rows(nesting.ml, nesting.ordered.parent.execution_rid)
+
+        assert len(rows) == 3
+        assert sorted(r["Sequence"] for r in rows) == [0, 1, 2]
+
+    def test_list_execution_children(self, nesting):
+        """Children are listed in sequence order (hierarchy queries live on ExecutionRecord per R2.1)."""
+        ordered = nesting.ordered
+        children = list(ordered.parent.execution_record.list_execution_children())
+
+        assert [c.execution_rid for c in children] == [c.execution_rid for c in ordered.children]
+
+    def test_list_execution_parents(self, nesting):
+        """Parents are listed from the child's perspective."""
+        pair = nesting.pair
+        parents = list(pair.child.execution_record.list_execution_parents())
+
+        assert [p.execution_rid for p in parents] == [pair.parent.execution_rid]
+
+    def test_list_execution_children_recurse(self, nesting):
+        """Non-recursive listing returns direct children only; recursive returns all descendants."""
+        chain = nesting.chain
+        direct_children = list(chain.grandparent.execution_record.list_execution_children(recurse=False))
+        assert [c.execution_rid for c in direct_children] == [chain.parent.execution_rid]
+
+        all_descendants = list(chain.grandparent.execution_record.list_execution_children(recurse=True))
+        assert sorted(d.execution_rid for d in all_descendants) == sorted(
+            [chain.parent.execution_rid, chain.child.execution_rid]
         )
-        parent_exec = ml.create_execution(parent_config)
 
-        # Create child execution
-        child_config = ExecutionConfiguration(
-            description="Child Execution (Run 1)",
-            workflow=test_workflow,
+    def test_list_execution_parents_recurse(self, nesting):
+        """Non-recursive listing returns the direct parent only; recursive returns all ancestors."""
+        chain = nesting.chain
+        direct_parents = list(chain.child.execution_record.list_execution_parents(recurse=False))
+        assert [p.execution_rid for p in direct_parents] == [chain.parent.execution_rid]
+
+        all_ancestors = list(chain.child.execution_record.list_execution_parents(recurse=True))
+        assert sorted(a.execution_rid for a in all_ancestors) == sorted(
+            [chain.parent.execution_rid, chain.grandparent.execution_rid]
         )
-        child_exec = ml.create_execution(child_config)
 
-        # Add child to parent
-        parent_exec.add_nested_execution(child_exec, sequence=0)
+    def test_is_nested(self, nesting):
+        """Only an execution with a parent is nested."""
+        assert nesting.solo.is_nested() is False
+        assert nesting.pair.parent.is_nested() is False  # Parent is not nested
+        assert nesting.pair.child.is_nested() is True  # Child is nested
 
-        # Verify the relationship via the association table
-        pb = ml.pathBuilder().schemas[ml.ml_schema]
-        exec_exec = pb.Execution_Execution
-        query = exec_exec.filter(
-            (exec_exec.Execution == parent_exec.execution_rid)
-            & (exec_exec.Nested_Execution == child_exec.execution_rid)
-        )
-        records = list(query.entities().fetch())
+    def test_is_parent(self, nesting):
+        """Only an execution with children is a parent."""
+        assert nesting.solo.is_parent() is False
+        assert nesting.pair.parent.is_parent() is True  # Parent has children
+        assert nesting.pair.child.is_parent() is False  # Child has no children
 
-        assert len(records) == 1
-        assert records[0]["Sequence"] == 0
+    def test_lookup_execution(self, nesting):
+        """lookup_execution returns a lightweight ExecutionRecord."""
+        looked_up = nesting.ml.lookup_execution(nesting.solo.execution_rid)
 
-    def test_add_nested_execution_by_rid(self, workflow_terms, test_workflow):
-        """Test adding a nested execution using RID instead of object."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        # Add using RID string
-        parent_exec.add_nested_execution(child_exec.execution_rid, sequence=1)
-
-        # Verify
-        pb = ml.pathBuilder().schemas[ml.ml_schema]
-        exec_exec = pb.Execution_Execution
-        records = list(exec_exec.filter(exec_exec.Execution == parent_exec.execution_rid).entities().fetch())
-
-        assert len(records) == 1
-        assert records[0]["Nested_Execution"] == child_exec.execution_rid
-
-    def test_add_multiple_nested_executions(self, workflow_terms, test_workflow):
-        """Test adding multiple nested executions with sequence ordering."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent Sweep",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        # Create multiple children
-        children = []
-        for i in range(3):
-            child_config = ExecutionConfiguration(
-                description=f"Child Run {i}",
-                workflow=test_workflow,
-            )
-            child_exec = ml.create_execution(child_config)
-            children.append(child_exec)
-            parent_exec.add_nested_execution(child_exec, sequence=i)
-
-        # Verify all children are added
-        pb = ml.pathBuilder().schemas[ml.ml_schema]
-        exec_exec = pb.Execution_Execution
-        records = list(exec_exec.filter(exec_exec.Execution == parent_exec.execution_rid).entities().fetch())
-
-        assert len(records) == 3
-        # Verify sequences
-        sequences = sorted([r["Sequence"] for r in records])
-        assert sequences == [0, 1, 2]
-
-    def test_list_execution_children(self, workflow_terms, test_workflow):
-        """Test listing nested executions."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        # Create and add children
-        child_rids = []
-        for i in range(2):
-            child_config = ExecutionConfiguration(
-                description=f"Child {i}",
-                workflow=test_workflow,
-            )
-            child_exec = ml.create_execution(child_config)
-            child_rids.append(child_exec.execution_rid)
-            parent_exec.add_nested_execution(child_exec, sequence=i)
-
-        # List children (hierarchy queries live on ExecutionRecord per R2.1)
-        children = list(parent_exec.execution_record.list_execution_children())
-
-        assert len(children) == 2
-        # Verify they are returned in sequence order
-        assert children[0].execution_rid == child_rids[0]
-        assert children[1].execution_rid == child_rids[1]
-
-    def test_list_execution_parents(self, workflow_terms, test_workflow):
-        """Test listing parent executions."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        parent_exec.add_nested_execution(child_exec, sequence=0)
-
-        # List parents from child's perspective (hierarchy on ExecutionRecord)
-        parents = list(child_exec.execution_record.list_execution_parents())
-
-        assert len(parents) == 1
-        assert parents[0].execution_rid == parent_exec.execution_rid
-
-    def test_list_execution_children_recurse(self, workflow_terms, test_workflow):
-        """Test recursively listing nested executions."""
-        ml = workflow_terms
-
-        # Create a hierarchy: grandparent -> parent -> child
-        grandparent_config = ExecutionConfiguration(
-            description="Grandparent",
-            workflow=test_workflow,
-        )
-        grandparent_exec = ml.create_execution(grandparent_config)
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        # Build hierarchy
-        grandparent_exec.add_nested_execution(parent_exec, sequence=0)
-        parent_exec.add_nested_execution(child_exec, sequence=0)
-
-        # Non-recursive should only return direct children
-        direct_children = list(grandparent_exec.execution_record.list_execution_children(recurse=False))
-        assert len(direct_children) == 1
-        assert direct_children[0].execution_rid == parent_exec.execution_rid
-
-        # Recursive should return all descendants
-        all_descendants = list(grandparent_exec.execution_record.list_execution_children(recurse=True))
-        assert len(all_descendants) == 2
-        descendant_rids = [d.execution_rid for d in all_descendants]
-        assert parent_exec.execution_rid in descendant_rids
-        assert child_exec.execution_rid in descendant_rids
-
-    def test_list_execution_parents_recurse(self, workflow_terms, test_workflow):
-        """Test recursively listing parent executions."""
-        ml = workflow_terms
-
-        # Create a hierarchy: grandparent -> parent -> child
-        grandparent_config = ExecutionConfiguration(
-            description="Grandparent",
-            workflow=test_workflow,
-        )
-        grandparent_exec = ml.create_execution(grandparent_config)
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        # Build hierarchy
-        grandparent_exec.add_nested_execution(parent_exec, sequence=0)
-        parent_exec.add_nested_execution(child_exec, sequence=0)
-
-        # Non-recursive should only return direct parent
-        direct_parents = list(child_exec.execution_record.list_execution_parents(recurse=False))
-        assert len(direct_parents) == 1
-        assert direct_parents[0].execution_rid == parent_exec.execution_rid
-
-        # Recursive should return all ancestors
-        all_ancestors = list(child_exec.execution_record.list_execution_parents(recurse=True))
-        assert len(all_ancestors) == 2
-        ancestor_rids = [a.execution_rid for a in all_ancestors]
-        assert parent_exec.execution_rid in ancestor_rids
-        assert grandparent_exec.execution_rid in ancestor_rids
-
-    def test_is_nested(self, workflow_terms, test_workflow):
-        """Test is_nested() method."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        # Before nesting
-        assert parent_exec.is_nested() is False
-        assert child_exec.is_nested() is False
-
-        # After nesting
-        parent_exec.add_nested_execution(child_exec, sequence=0)
-        assert parent_exec.is_nested() is False  # Parent is not nested
-        assert child_exec.is_nested() is True  # Child is nested
-
-    def test_is_parent(self, workflow_terms, test_workflow):
-        """Test is_parent() method."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Parent",
-            workflow=test_workflow,
-        )
-        parent_exec = ml.create_execution(parent_config)
-
-        child_config = ExecutionConfiguration(
-            description="Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config)
-
-        # Before nesting
-        assert parent_exec.is_parent() is False
-        assert child_exec.is_parent() is False
-
-        # After nesting
-        parent_exec.add_nested_execution(child_exec, sequence=0)
-        assert parent_exec.is_parent() is True  # Parent has children
-        assert child_exec.is_parent() is False  # Child has no children
-
-    def test_lookup_execution(self, workflow_terms, test_workflow):
-        """Test lookup_execution method for lightweight retrieval."""
-        ml = workflow_terms
-
-        config = ExecutionConfiguration(
-            description="Lookup Test",
-            workflow=test_workflow,
-        )
-        original_exec = ml.create_execution(config)
-        original_rid = original_exec.execution_rid
-
-        # Lookup the execution - returns ExecutionRecord
-        looked_up = ml.lookup_execution(original_rid)
-
-        assert looked_up.execution_rid == original_rid
+        assert looked_up.execution_rid == nesting.solo.execution_rid
         assert looked_up.description == "Lookup Test"
 
-    def test_nested_execution_null_sequence(self, workflow_terms, test_workflow):
-        """Test adding nested executions without sequence (parallel)."""
-        ml = workflow_terms
+    def test_nested_execution_null_sequence(self, nesting):
+        """Nested executions added without a sequence (parallel) have a null sequence."""
+        rows = nested_rows(nesting.ml, nesting.parallel.parent.execution_rid)
 
-        parent_config = ExecutionConfiguration(
-            description="Parallel Parent",
-            workflow=test_workflow,
+        assert len(rows) == 3
+        assert all(r["Sequence"] is None for r in rows)
+
+    def test_dry_run_add_nested_execution(self, nesting):
+        """Dry run mode doesn't write nesting records."""
+        ml = nesting.ml
+        parent_exec = ml.create_execution(
+            ExecutionConfiguration(description="Dry Run Parent", workflow=nesting.workflow), dry_run=True
         )
-        parent_exec = ml.create_execution(parent_config)
-
-        # Add children without sequence (parallel execution)
-        for i in range(3):
-            child_config = ExecutionConfiguration(
-                description=f"Parallel Child {i}",
-                workflow=test_workflow,
-            )
-            child_exec = ml.create_execution(child_config)
-            parent_exec.add_nested_execution(child_exec, sequence=None)
-
-        # Verify all children are added with null sequence
-        pb = ml.pathBuilder().schemas[ml.ml_schema]
-        exec_exec = pb.Execution_Execution
-        records = list(exec_exec.filter(exec_exec.Execution == parent_exec.execution_rid).entities().fetch())
-
-        assert len(records) == 3
-        # All should have null sequence
-        for record in records:
-            assert record["Sequence"] is None
-
-    def test_dry_run_add_nested_execution(self, workflow_terms, test_workflow):
-        """Test that dry run mode doesn't write nesting records."""
-        ml = workflow_terms
-
-        parent_config = ExecutionConfiguration(
-            description="Dry Run Parent",
-            workflow=test_workflow,
+        child_exec = ml.create_execution(
+            ExecutionConfiguration(description="Dry Run Child", workflow=nesting.workflow), dry_run=True
         )
-        # Create parent in dry run mode
-        parent_exec = ml.create_execution(parent_config, dry_run=True)
-
-        child_config = ExecutionConfiguration(
-            description="Dry Run Child",
-            workflow=test_workflow,
-        )
-        child_exec = ml.create_execution(child_config, dry_run=True)
 
         # This should not write to catalog
         parent_exec.add_nested_execution(child_exec, sequence=0)
 
-        # Verify nothing was written (dry run uses fake RIDs)
-        pb = ml.pathBuilder().schemas[ml.ml_schema]
-        exec_exec = pb.Execution_Execution
-        # Both executions use DRY_RUN_RID, so query should return nothing
-        records = list(exec_exec.entities().fetch())
-        # Filter for our dry run RIDs - they shouldn't exist
-        dry_run_records = [r for r in records if r["Execution"] == parent_exec.execution_rid]
-        assert len(dry_run_records) == 0
+        # Both executions use DRY_RUN_RID, so no association row can exist for it.
+        assert nested_rows(ml, parent_exec.execution_rid) == []

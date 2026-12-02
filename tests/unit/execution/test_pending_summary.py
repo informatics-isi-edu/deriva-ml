@@ -10,7 +10,8 @@ the public ``Execution.pending_summary()`` /
 reports every execution as having nothing pending.
 
 Tests pinning the model invariants stay; tests that staged
-pending_rows via the deleted CRUD are gone.
+pending_rows via the deleted CRUD are gone, as are the live tests that
+only checked the retired surface reports nothing.
 """
 
 from __future__ import annotations
@@ -139,63 +140,3 @@ def test_workspace_pending_summary():
     rendered = ws.render()
     assert "A" in rendered
     assert "B" in rendered
-
-
-# ─── Production call sites — empty-state contract ─────────────────
-
-
-def _make_workflow(test_ml, name: str):
-    """Ensure Test Workflow term + create Workflow object."""
-    from deriva_ml import MLVocab as vc
-
-    test_ml.add_term(
-        vc.workflow_type,
-        "Test Workflow",
-        description="for pending_summary tests",
-    )
-    return test_ml.create_workflow(
-        name=name,
-        workflow_type="Test Workflow",
-        description="for pending_summary tests",
-    )
-
-
-def test_exe_pending_summary_no_pending(test_ml):
-    """A fresh execution has nothing pending — the no-op stub
-    returns empty data and ``PendingSummary.has_pending`` is False.
-
-    This is now the **only** observable state ``pending_summary()``
-    can report, since the pending-rows write surface was retired
-    (audit §1.5).
-    """
-    wf = _make_workflow(test_ml, "empty workflow")
-    exe = test_ml.create_execution(description="empty", workflow=wf)
-    s = exe.pending_summary()
-    assert s.execution_rid == exe.execution_rid
-    assert s.has_pending is False
-
-
-def test_ml_pending_summary_workspace_wide(test_ml):
-    """``DerivaML.pending_summary`` aggregates per-execution
-    snapshots. With pending_rows retired, every snapshot is empty,
-    but the per-execution coverage is still real."""
-    wf = _make_workflow(test_ml, "workspace workflow")
-    exe_a = test_ml.create_execution(description="a", workflow=wf)
-    exe_b = test_ml.create_execution(description="b", workflow=wf)
-
-    ws = test_ml.pending_summary()
-    rids = {s.execution_rid for s in ws.per_execution}
-    assert {exe_a.execution_rid, exe_b.execution_rid}.issubset(rids)
-    # None can have pending since the writer surface is retired.
-    assert ws.total_executions_with_pending == 0
-
-
-def test_execution_record_pending_summary(test_ml):
-    """``ExecutionRecord.pending_summary`` exposes the same shape."""
-    wf = _make_workflow(test_ml, "record workflow")
-    exe = test_ml.create_execution(description="rec", workflow=wf)
-    records = test_ml.list_executions()
-    rec = next(r for r in records if r.rid == exe.execution_rid)
-    s = rec.pending_summary(ml=test_ml)
-    assert s.execution_rid == exe.execution_rid
-    assert s.has_pending is False
