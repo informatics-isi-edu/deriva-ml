@@ -700,9 +700,12 @@ Each step is its own PR, and the suite stays green between steps.
    `schema` is done: 1.6 → 0.6 min, 8 integration + 42 unit tests, no
    statement coverage lost; its tests no longer build catalogs of their
    own (read-only consumers share a copy of `empty`, which
-   `create_ml_catalog` built this session). Still to do: `catalog`,
-   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top
-   level, and the schema regeneration.
+   `create_ml_catalog` built this session). `catalog` is done: 2.7 →
+   0.9 min, 6 integration + 62 unit tests, one shared destination fixture
+   (an `empty` copy plus a schema-only clone of the demo source); the five
+   clone/localize tests still fail on the sentinel-URL product bug, now
+   in a fraction of the time. Still to do: `experiment`, `asset`, `cli`,
+   `config`, `local_db`, `tools`, top level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

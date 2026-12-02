@@ -499,6 +499,14 @@ class TestDataset:
             for t in ds.dataset_types:
                 assert ml_instance.lookup_term(MLVocab.dataset_type, t) is not None
 
+    def test_dataset_repr_shows_rid_version_and_types(self, demo_catalog_ro):
+        """``repr(dataset)`` names the RID, current version and types (used in logs and errors)."""
+        dataset = demo_catalog_ro.dataset_description.dataset
+        text = repr(dataset)
+        assert f"rid='{dataset.dataset_rid}'" in text
+        assert f"version='{dataset.current_version}'" in text
+        assert f"types={dataset.dataset_types}" in text
+
     def test_dataset_type_manipulation(self, empty_ml):
         """Test adding and removing dataset types."""
         ml_instance = empty_ml
