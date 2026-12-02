@@ -704,8 +704,10 @@ Each step is its own PR, and the suite stays green between steps.
    0.9 min, 6 integration + 62 unit tests, one shared destination fixture
    (an `empty` copy plus a schema-only clone of the demo source); the five
    clone/localize tests still fail on the sentinel-URL product bug, now
-   in a fraction of the time. Still to do: `experiment`, `asset`, `cli`,
-   `config`, `local_db`, `tools`, top level, and the schema regeneration.
+   in a fraction of the time. `experiment` is done: 1.7 → 0.8 min, 32
+   integration tests on one module-scoped scenario, no statement coverage
+   lost. Still to do: `asset`, `cli`, `config`, `local_db`, `tools`, top
+   level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
