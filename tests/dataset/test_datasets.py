@@ -41,6 +41,17 @@ class TestDataset:
         # Check for repeat addition.
         ml_instance.add_dataset_element_type("TestTable")
 
+    def test_create_untyped_dataset(self, empty_ml):
+        """``dataset_types=None`` and ``[]`` both create a dataset with no types."""
+        empty_ml.add_term(MLVocab.workflow_type, "Manual Workflow", description="A manual workflow")
+        workflow = empty_ml.create_workflow(name="Untyped datasets", workflow_type="Manual Workflow")
+        execution = empty_ml.create_execution(ExecutionConfiguration(description="Untyped", workflow=workflow))
+
+        for dataset_types in (None, []):
+            dataset = execution.create_dataset(dataset_types=dataset_types, description=f"untyped {dataset_types!r}")
+            assert dataset.dataset_types == []
+            assert empty_ml.lookup_dataset(dataset.dataset_rid).description == f"untyped {dataset_types!r}"
+
     def test_dataset_creation(self, deriva_catalog, tmp_path):
         """Test dataset creation and modification."""
 
