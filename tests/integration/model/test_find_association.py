@@ -23,6 +23,19 @@ from deriva_ml.core.exceptions import (
 )
 
 
+@pytest.fixture
+def assoc_ml(demo_catalog):
+    """A private ``demo`` catalog for each test: the ambiguity tests add tables.
+
+    Args:
+        demo_catalog: A fresh copy of the ``demo`` ground state.
+
+    Returns:
+        The test's ``DerivaML`` instance.
+    """
+    return demo_catalog.ml
+
+
 class TestFindAssociationTypedExceptions:
     """``find_association`` surfaces failure modes via typed exceptions.
 
@@ -32,7 +45,7 @@ class TestFindAssociationTypedExceptions:
     that contract.
     """
 
-    def test_no_association_raises_no_association_exception(self, test_ml):
+    def test_no_association_raises_no_association_exception(self, assoc_ml):
         """Two domain tables with no association raise ``NoAssociationException``.
 
         ``Subject`` and ``ClinicalRecord`` exist in the demo schema but
@@ -42,12 +55,12 @@ class TestFindAssociationTypedExceptions:
         ``Subject``-``ClinicalRecord`` association table.
         """
         with pytest.raises(NoAssociationException) as exc_info:
-            test_ml.model.find_association("Subject", "ClinicalRecord")
+            assoc_ml.model.find_association("Subject", "ClinicalRecord")
         # Carries the structured field rather than burying it in the message.
         assert exc_info.value.table1 == "Subject"
         assert exc_info.value.table2 == "ClinicalRecord"
 
-    def test_ambiguous_association_raises_ambiguous_exception(self, test_ml):
+    def test_ambiguous_association_raises_ambiguous_exception(self, assoc_ml):
         """Two true association tables between the same pair raise ``AmbiguousAssociationException``.
 
         Build the ambiguity at test time: create two source tables and
@@ -56,7 +69,7 @@ class TestFindAssociationTypedExceptions:
         (composite key over the FK columns), so both tables are detected
         by ``Table.find_associations``.
         """
-        ml = test_ml
+        ml = assoc_ml
         # Create a fresh source table to associate with Dataset twice.
         source_table = ml.model.create_table(
             TableDefinition(
@@ -85,7 +98,7 @@ class TestFindAssociationTypedExceptions:
         assert exc_info.value.table2 == dataset_table.name
         assert exc_info.value.count >= 2
 
-    def test_no_association_still_caught_by_base_exception(self, test_ml):
+    def test_no_association_still_caught_by_base_exception(self, assoc_ml):
         """Legacy ``except DerivaMLException:`` callers still catch the new subclass.
 
         Inheritance is not a backwards-compat shim — it's the correct
@@ -94,11 +107,11 @@ class TestFindAssociationTypedExceptions:
         ``DerivaMLException`` is caught.
         """
         with pytest.raises(DerivaMLException):
-            test_ml.model.find_association("Subject", "ClinicalRecord")
+            assoc_ml.model.find_association("Subject", "ClinicalRecord")
 
-    def test_ambiguous_association_still_caught_by_base_exception(self, test_ml):
+    def test_ambiguous_association_still_caught_by_base_exception(self, assoc_ml):
         """Same as above, for the ambiguous case."""
-        ml = test_ml
+        ml = assoc_ml
         source_table = ml.model.create_table(
             TableDefinition(
                 name="AmbiguousAssocSourceBase",
