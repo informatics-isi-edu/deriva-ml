@@ -49,7 +49,7 @@ def test_ml_select_by_workflow_no_longer_exists(test_ml) -> None:
 
 
 # Bag-side retirements — use the materialized_bag_with_feature fixture from
-# tests/feature/conftest.py.
+# tests/integration/feature/conftest.py.
 #
 # These mirror the ml-side cleanup: the two ``DatasetBag`` tombstones
 # (``fetch_table_features``, ``list_feature_values``) were deleted outright

@@ -91,7 +91,7 @@ The first four items below fail even with no catalog:
   draws a pytest collection warning on every run. (Its tests live in `TestFile`
   and do run.) It also wrote its file tree to an uncleaned system temp dir
   instead of `tmp_path`.
-- `tests/feature/conftest.py:192` (`feature_symmetry_fixture`) asserts exactly
+- `tests/integration/feature/conftest.py:192` (`feature_symmetry_fixture`) asserts exactly
   one workflow after setup, but the catalog now also carries the "Unknown
   Provenance" sentinel workflow, so all 15 `TestFeatureValuesSymmetry` tests
   error at setup against a live catalog.
@@ -166,7 +166,7 @@ This is a separate fix, not part of the test restructure.
 - **Session fixture on a function-reset catalog.** `feature_symmetry_fixture`
   is session-scoped but sits on the catalog every `test_ml` test wipes.
 - **Duplicated/dead infrastructure.** Two `materialized_bag_with_feature`
-  definitions (`tests/dataset/conftest.py`, `tests/feature/conftest.py`);
+  definitions (`tests/dataset/conftest.py`, `tests/integration/feature/conftest.py`);
   `ml_dataset_catalog`, `reset_catalog`, `reset_for_test`, `get_clean_ml`,
   `get_populated_ml`, `get_ml_with_datasets`, `test_utils.MLCatalog` have no
   users; `tests/factories.py` is used only by `tests/test_factories.py` (12 live

@@ -105,7 +105,7 @@ This ADR records the decisions as they hold in code.
   `ml.select_by_workflow` were deleted outright, so calling them raises
   `AttributeError`. The spec's raising shims for them were added and
   later removed (#118, #196, #199).
-  `tests/feature/test_retired_apis.py` pins that they no longer exist.
+  `tests/integration/feature/test_retired_apis.py` pins that they no longer exist.
 - Known deviation (follow-up): `core/mixins/feature.py::FeatureMixin.add_features`
   survives as a stub that raises `DerivaMLException` and points callers
   to `exe.add_features`. That conflicts with the project's no-shim rule;
