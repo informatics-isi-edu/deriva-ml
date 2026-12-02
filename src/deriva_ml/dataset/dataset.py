@@ -421,6 +421,7 @@ class Dataset:
             ml_instance: DerivaMLCatalog instance.
             execution_rid: Execution RID to associate with dataset creation (required).
             dataset_types: One or more dataset type terms from Dataset_Type vocabulary.
+                ``None`` or an empty list creates an untyped dataset.
             description: Description of the dataset's purpose and contents.
             version: Optional initial version number. Defaults to 0.1.0.
             _skip_input_check: Internal — when True, skip the no-input enforcement
@@ -446,8 +447,8 @@ class Dataset:
 
         version = version or DatasetVersion(0, 1, 0)
 
-        # Validate dataset types
-        ds_types = [dataset_types] if isinstance(dataset_types, str) else dataset_types
+        # Validate dataset types (None or [] means an untyped dataset).
+        ds_types = [dataset_types] if isinstance(dataset_types, str) else list(dataset_types or [])
         dataset_types = [ml_instance.lookup_term(MLVocab.dataset_type, t) for t in ds_types]
 
         # Create the entry for the new dataset_table and get its RID.
