@@ -1,0 +1,3898 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://informatics-isi-edu.github.io/deriva-ml/specs/archive/2026-12-01-test-suite-restructure-design/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Test-suite restructure: tiers, a dedicated test server, and template-based reset - DerivaML</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#test-suite-restructure-tiers-a-dedicated-test-server-and-template-based-reset" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="DerivaML" class="md-header__button md-logo" aria-label="DerivaML" data-md-component="logo">
+      
+  <img src="../../../assets/deriva-logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DerivaML
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Test-suite restructure: tiers, a dedicated test server, and template-based reset
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="DerivaML" class="md-nav__button md-logo" aria-label="DerivaML" data-md-component="logo">
+      
+  <img src="../../../assets/deriva-logo.png" alt="logo">
+
+    </a>
+    DerivaML
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/exploring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exploring a catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Working with datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Defining and using features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/denormalization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Denormalization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/executions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running an experiment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Working with assets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/offline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Working offline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sharing and collaboration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/reproducibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reproducibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/hydra-zen/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrating with hydra-zen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../user-guide/migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating from previous versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference Manual
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference Manual
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/fk-traversal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FK Traversal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/bag-export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bag Export
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/denormalization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Denormalization (formal)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/denormalization-internals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Denormalization (implementation contract)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Index
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0001-lineage-walks-data-flow-not-orchestration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001 Lineage walks data flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0002-validate-not-dryrun-pre-flight/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002 validate_* vs dry_run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0003-dataset-dev-versioning-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003 Dataset dev versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0004-dataset-version-uses-pep440/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004 PEP 440 dataset versions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0005-dev-versioning-delivery-sequence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005 Dev-versioning delivery (historical)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0006-bag-oriented-data-movement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006 Bag-oriented data movement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0007-annotation-builders-public-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 Annotation builders are public API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0008-estimate-bag-size-bypasses-bag-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0008 Estimate bypasses bag pipeline (superseded)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0009-unified-commit-output-assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0009 One commit method
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0010-local-execution-registry-and-state-machine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0010 Execution registry and state machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0011-execution-output-staging-and-commit-bag/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0011 Output staging and commit bag
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0012-dataset-bag-reachability-format-and-cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0012 Bag reachability, format, cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0013-catalog-schema-reuse-and-bounded-urls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0013 Schema reuse and bounded URLs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0014-local-workspace-and-denormalization-engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0014 Workspace and denormalization engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0015-feature-api-read-surface-and-writes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0015 Feature API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0016-fk-reachable-element-scope-and-adapters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0016 FK-reachable element scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0017-splits-and-subsamples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0017 Splits and subsamples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0018-dataset-provenance-edges/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0018 Dataset provenance edges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0019-lineage-walk-and-provenance-closure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0019 Lineage walk and provenance closure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0020-workflow-dirty-check-scope/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0020 Workflow dirty check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0021-design-documentation-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0021 Design documentation lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0022-test-suite-tiers-and-template-catalogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0022 Test-suite tiers and template catalogs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Configuration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../configuration/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../configuration/groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../configuration/experiments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiments and Multiruns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../configuration/notebooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Notebook Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sample Notebooks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Sample Notebooks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../Notebooks/DerivaML%20Dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaML Dataset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../Notebooks/DerivaML%20Execution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaML Execution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../Notebooks/DerivaML%20Features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaML Features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../Notebooks/DerivaML%20Vocabulary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaML Vocabulary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_1" id="__nav_7_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core Classes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Core Classes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/deriva_ml_base/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaML
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/deriva_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DerivaModel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_2" id="__nav_7_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Datasets
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/dataset_bag/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DatasetBag
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/dataset_split/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataset Splitting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/dataset_aux_classes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataset Auxiliary Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_3" id="__nav_7_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Execution
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Execution
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/execution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Execution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/execution_configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ExecutionConfiguration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/lineage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lineage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_4" id="__nav_7_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Features
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/feature/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Feature
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5" id="__nav_7_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utilities
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Utilities
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/deriva_definitions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Definitions & Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../api-reference/exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../release-notes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release Notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-inventory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Inventory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Findings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Findings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-broken-on-main-today-no-ci-runs-pytest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Broken on main today (no CI runs pytest)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-fixture-and-reset-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Fixture and reset design
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-tier-and-marker-hygiene" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Tier and marker hygiene
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-overlap-and-duplication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Overlap and duplication
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-weak-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 Weak tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-leaks-outside-the-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Leaks outside the test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#37-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.7 Coverage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-where-the-time-goes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Where the time goes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-rebuild-vs-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Rebuild vs. restore
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-proposed-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Proposed design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Proposed design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-two-tiers-enforced-by-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Two tiers, enforced by directory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-a-dedicated-test-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 A dedicated test server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63-ground-states-as-frozen-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 Ground states as frozen templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#64-reset-backend-postgres-template-a-new-catalog-per-lease" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.4 Reset backend: Postgres template, a new catalog per lease
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#65-process-hygiene-autouse-root-conftest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.5 Process hygiene (autouse, root conftest)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#66-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.6 CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-migration-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Migration plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="test-suite-restructure-tiers-a-dedicated-test-server-and-template-based-reset">Test-suite restructure: tiers, a dedicated test server, and template-based reset</h1>
+<p><strong>Status:</strong> draft for review (2026-12-01). Phase 1 (analysis + plan) only; no
+test changes yet.
+<strong>Scope:</strong> <code>tests/</code> in deriva-ml, the shared fixtures in <code>tests/conftest.py</code> and
+<code>tests/catalog_manager.py</code>, and how integration tests reach a Deriva server.</p>
+<h2 id="1-summary">1. Summary</h2>
+<ul>
+<li><strong>The full suite takes 82 minutes against a local server, and about 60 of
+  those are catalog setup.</strong> About 260 tests rebuild the same demo catalog from
+  scratch, at about 10 s each. Most of them only read it.</li>
+<li><strong>Nothing runs the tests in CI, so <code>main</code> has drifted.</strong> There are 29
+  failures or errors against a live catalog. Most are tests written before the
+  unknown-provenance sentinels, but one is a real product bug:
+  <code>clone_via_bag</code>/<code>localize_assets</code> break on the sentinel <code>File</code> row on every
+  new catalog. A docstring indentation error also aborts a bare
+  <code>uv run pytest</code>.</li>
+<li><strong>Isolation is unreliable.</strong> <code>CatalogManager.reset()</code> misses vocabulary terms,
+  asset rows, annotations and Hatrac objects. It swallows errors, and its
+  state flag never short-circuits. Schema changes from one test leak into
+  others, so results depend on test order.</li>
+<li><strong>Unit and live tests are not separated.</strong> There are three different gating
+  conventions, many modules mix both kinds, and the documented "unit" command
+  pulls in live tests. There is also a lot of duplication, about 60 tests
+  worth deleting outright (§3.4).</li>
+<li><strong>A Postgres template copy resets a catalog in 0.7 s</strong> with the full golden
+  state, history included. Today's table reset takes 9.5 s and a rebuild 22 s.
+  HTTP clone (15 s) and backup/restore (17 s) are slower and break
+  dataset-version snapshots (§5).</li>
+<li><strong>Proposal:</strong></li>
+<li>Split into <code>tests/unit</code> (the default run, about 2.5 min, in CI on every
+    PR) and <code>tests/integration</code>.</li>
+<li>Add a test-server plugin that refuses non-allowlisted hosts, checks the
+    login once up front, and can bring deriva-docker up.</li>
+<li>Freeze two ground states (<code>empty</code>, <code>demo</code>) as template databases, give
+    every writing test a fresh copy, and let read-only modules share one copy
+    and one downloaded bag.</li>
+<li>Estimated result: the integration tier drops to roughly 25–30 minutes in
+    sequence, about 10 with xdist (§4, §6).</li>
+</ul>
+<h2 id="2-inventory">2. Inventory</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>test modules (<code>tests/**/test_*.py</code>)</td>
+<td>248 files, 77.5k lines</td>
+</tr>
+<tr>
+<td>collected items</td>
+<td>3,537 (2,987 tests + 550 doctests in <code>src/</code>)</td>
+</tr>
+<tr>
+<td>run with no catalog</td>
+<td>2,709</td>
+</tr>
+<tr>
+<td>need a live catalog (fixture closure contains <code>catalog_manager</code>)</td>
+<td>832</td>
+</tr>
+<tr>
+<td>carry <code>@pytest.mark.integration</code></td>
+<td>69</td>
+</tr>
+<tr>
+<td>gated by <code>skipif(not DERIVA_HOST)</code></td>
+<td>~40</td>
+</tr>
+</tbody>
+</table>
+<p>Per-test catalog setup cost, from each test's fixture closure:</p>
+<table>
+<thead>
+<tr>
+<th>setup paid per test</th>
+<th>tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none (pure Python)</td>
+<td>2,709</td>
+</tr>
+<tr>
+<td><code>reset()</code> only (<code>test_ml</code>, <code>deriva_catalog</code>, <code>notebook_test</code>)</td>
+<td>494</td>
+</tr>
+<tr>
+<td><code>reset()</code> + full demo rebuild (<code>dataset_test</code>, <code>catalog_with_datasets</code>, <code>materialized_bag_with_feature</code>, …)</td>
+<td>208</td>
+</tr>
+<tr>
+<td>…plus tests that call <code>reset()</code> + <code>ensure_datasets()</code> by hand (<code>test_bag_api_coverage</code> 26, <code>test_dataset_caching</code> 10, <code>test_deterministic_cache</code> 10, <code>test_descendant_walk_perf</code> 5)</td>
+<td>~50</td>
+</tr>
+<tr>
+<td><code>reset()</code> + populate (<code>populated_catalog</code>)</td>
+<td>28</td>
+</tr>
+<tr>
+<td>own catalog / session fixture</td>
+<td>~100</td>
+</tr>
+</tbody>
+</table>
+<p>So roughly <strong>260 tests rebuild the whole demo catalog</strong> (schema DDL for
+features and vocabularies, three executions, Hatrac uploads, nested datasets
+with versions) and then usually export the same bag again because each test has
+a fresh <code>cache_dir</code> under <code>tmp_path</code>.</p>
+<h2 id="3-findings">3. Findings</h2>
+<h3 id="31-broken-on-main-today-no-ci-runs-pytest">3.1 Broken on <code>main</code> today (no CI runs pytest)</h3>
+<p>No GitHub workflow runs pytest (<code>.github/workflows/</code> has only docs, release and
+schema validation). Against a live catalog the suite has <strong>29 failures or
+errors</strong> (2 + 4 + 15 + 1 + 5 + 1 across dataset, execution, feature,
+experiment, catalog and the top level, plus the doctest collection error).
+The first four items below fail even with no catalog:</p>
+<ul>
+<li><code>src/deriva_ml/execution/execution.py</code> — <code>Execution.add_files</code> docstring has
+  inconsistent indentation; <code>--doctest-modules</code> collection of that module fails,
+  which aborts a bare <code>uv run pytest</code> (testpaths includes <code>src</code>). In since
+  71df7517 (2026-06-26).</li>
+<li><code>tests/integration/dataset/test_client_bag_staging.py</code> (2 tests) — fake <code>build_bag</code> lacks
+  the <code>reachability_concurrency</code> kwarg added by the perf PRs (#391–#395).</li>
+<li><code>tests/test_restructure_assets.py::test_missing_file_skipped</code> — MagicMock path
+  leaks into a real <code>symlink</code>.</li>
+<li><code>tests/unit/execution/test_workflow_from_catalog.py::test_fresh_workflow_still_derives</code>
+  fails with <code>DID NOT RAISE</code> under the documented <code>DERIVA_ML_ALLOW_DIRTY=true</code>.
+  Its fixture clears the other environment escape hatches but not that one.</li>
+<li><code>tests/integration/core/test_file.py::TestFiles</code> is a setup helper whose <code>Test*</code> name
+  draws a pytest collection warning on every run. (Its tests live in <code>TestFile</code>
+  and do run.) It also wrote its file tree to an uncleaned system temp dir
+  instead of <code>tmp_path</code>.</li>
+<li><code>tests/integration/feature/conftest.py:192</code> (<code>feature_symmetry_fixture</code>) asserts exactly
+  one workflow after setup, but the catalog now also carries the "Unknown
+  Provenance" sentinel workflow, so all 15 <code>TestFeatureValuesSymmetry</code> tests
+  error at setup against a live catalog.</li>
+<li><code>tests/experiment/test_experiment.py::TestExperimentInputsOutputs::test_input_assets_empty</code>
+  expects no input assets, but provenance enforcement now links the
+  unknown-provenance <code>File</code> sentinel as an explicit Input. Same root cause as the
+  previous item: tests written before the sentinels.</li>
+<li><code>tests/integration/execution/test_execution.py::TestWorkflow::test_workflow_creation_script</code>
+  and <code>::test_workflow_creation_notebook</code> expect zero workflows before creating
+  one; the sentinel workflow makes it one. Same root cause.</li>
+<li><code>tests/integration/execution/test_provenance_contract.py::test_F4_producerless_artifact_attributes_to_unknown_execution</code>
+  expects <code>lookup_lineage(...).lineage.execution</code> to be the sentinel. Since the
+  dataset-origin design (#367/#368), a sentinel origin is reported as
+  attribution on the root descriptor (<code>root.producing_execution</code> is the
+  sentinel, <code>root.origin_recorded</code> is False), and the sentinel never seeds the
+  walk, so <code>lineage</code> is <code>None</code> by design. This is a stale test, not a backfill
+  regression (<code>test_F4b</code>, which checks the backfill writes, passes).</li>
+</ul>
+<p><strong>A product bug the unrun integration tier was hiding:</strong> <code>clone_via_bag</code> and
+<code>localize_assets</code> fail on every catalog that carries the unknown-provenance
+<code>File</code> sentinel, which is now every new catalog. The sentinel row's URL is
+<code>tag:deriva-ml,unknown-provenance:file</code>. The bag export treats it as a
+fetchable asset and HEADs <code>https://&lt;host&gt;/tag:deriva-ml,unknown-provenance:file</code>,
+which returns 404. Five tests fail on this:
+<code>test_clone_via_bag_integration.py</code> <code>::test_clone_via_bag_end_to_end_default_policy</code>,
+<code>::test_clone_via_bag_rows_only_skips_asset_uploads</code> and
+<code>::test_clone_via_bag_rid_anchor_scopes_walk</code>;
+<code>test_localize_integration.py</code> <code>::test_localize_assets_same_host_skips_all_as_already_local</code>
+and <code>::test_localize_assets_dry_run_makes_no_changes</code>.
+This is a separate fix, not part of the test restructure.</p>
+<h3 id="32-fixture-and-reset-design">3.2 Fixture and reset design</h3>
+<ul>
+<li><strong>Every demo-data test rebuilds the demo schema, not just data.</strong>
+  <code>CatalogManager.reset()</code> drops every domain table not in a hand-written
+  <code>permanent_tables</code> set, so each <code>ensure_datasets()</code> re-creates the
+  <code>SubjectHealth</code>/<code>ImageQuality</code> vocabularies, the <code>BoundingBox</code> asset table,
+  three feature tables and their associations, re-uploads files, and runs three
+  executions.</li>
+<li><strong>The state flag never short-circuits.</strong> <code>test_ml</code> teardown sets
+  <code>state = POPULATED</code> unconditionally, so every <code>test_ml</code> test pays a full
+  <code>reset()</code> (including dynamic-table drops and history truncation) even after a
+  test that wrote nothing. Conversely <code>notebook_test</code> writes after <code>reset()</code>
+  without marking state, so the next <code>reset()</code> is skipped.</li>
+<li><strong><code>reset()</code> is incomplete and silent.</strong> Not cleared: terms added to
+  deriva-ml vocabularies (<code>Workflow_Type</code>, <code>Asset_Type</code>, <code>Dataset_Type</code>,
+  <code>Feature_Name</code>), rows in deriva-ml asset tables (<code>Execution_Metadata</code>,
+  <code>Execution_Asset</code>, <code>File</code>), catalog- and table-level annotations, ACLs,
+  columns added to deriva-ml tables, Hatrac objects. <code>_delete_table_data</code>
+  swallows every exception at DEBUG. The <code>ensure_features</code> guard checks that
+  <code>Feature_Name</code> is non-empty — a table <code>reset()</code> never clears, so the guard
+  cannot fire. The table lists name tables that no longer exist
+  (<code>Workflow_Execution</code>, <code>Image_Subject</code>).</li>
+<li><strong>Schema mutations leak across tests and make results order-dependent.</strong>
+  <code>test_migrate_dataset_execution_version.py::test_dry_run_makes_no_changes</code>
+  drops <code>Dataset_Execution.Dataset_Version</code> from the shared catalog (its own
+  comment admits it); only a later test in file order puts it back.
+  <code>Dataset_Subject</code>/<code>Dataset_Image</code> are "permanent" but are created by tests,
+  so after the first dataset test they exist for the rest of the session and
+  <code>test_catalog_snapshot_schema_reuse.py:296</code> never exercises its path in a full
+  run. <code>test_strict_preallocated_rid.py</code> toggles strict mode on the built-in
+  <code>Execution_Asset</code> without <code>finally</code>.</li>
+<li><strong>Read-only consumers share nothing.</strong> 64 of 67 <code>test_denormalize.py</code> tests
+  and all 33 <code>test_restructure.py</code> tests never modify the demo datasets
+  (<code>test_restructure</code> only adds new ones); 49 of the denormalize tests download
+  the identical bag. <code>test_schema_paths</code>, <code>test_bag_builder</code>,
+  <code>test_find_datasets_sort</code>, most of <code>test_bag_api_coverage</code>/<code>test_download</code> are
+  also read-only. ~155 full rebuilds could become ~6.</li>
+<li><strong>Order-dependent fixture.</strong> <code>tests/integration/dataset/test_impact.py</code> <code>impact_ml</code> calls
+  <code>ensure_datasets()</code> without a reset and its soft-delete tests leave tombstoned
+  datasets for the tests that follow.</li>
+<li><strong>Session fixture on a function-reset catalog.</strong> <code>feature_symmetry_fixture</code>
+  is session-scoped but sits on the catalog every <code>test_ml</code> test wipes.</li>
+<li><strong>Duplicated/dead infrastructure.</strong> Two <code>materialized_bag_with_feature</code>
+  definitions (<code>tests/dataset/conftest.py</code>, <code>tests/integration/feature/conftest.py</code>);
+  <code>ml_dataset_catalog</code>, <code>reset_catalog</code>, <code>reset_for_test</code>, <code>get_clean_ml</code>,
+  <code>get_populated_ml</code>, <code>get_ml_with_datasets</code>, <code>test_utils.MLCatalog</code> have no
+  users; <code>tests/factories.py</code> is used only by <code>tests/test_factories.py</code> (12 live
+  tests of otherwise-unused helpers); <code>tests/integration/</code> is empty;
+  <code>dest_catalog</code> is copy-pasted between two catalog modules.</li>
+</ul>
+<h3 id="33-tier-and-marker-hygiene">3.3 Tier and marker hygiene</h3>
+<ul>
+<li>Three live-test gating conventions coexist: <code>@pytest.mark.integration</code> (69),
+  <code>skipif(not DERIVA_HOST)</code> (~40), and nothing (the remaining ~720, which
+  silently default to <code>localhost</code>). <code>-m "not integration"</code> therefore does not
+  give a unit-only run.</li>
+<li>CLAUDE.md's "unit tests" command (<code>tests/local_db/ tests/asset/ tests/model/</code>)
+  actually pulls in ~76 live tests, while ~330 pure tests in <code>tests/dataset/</code>
+  and most of <code>tests/execution/</code> are left out of it.</li>
+<li>Mixed modules (unit + live in one file): <code>dataset/test_split</code> (61/36),
+  <code>test_subsample</code> (8/17), <code>test_format_b_bag</code> (14/3),
+  <code>test_describe_denormalized</code> (7/7), <code>test_deterministic_cache</code> (5/10),
+  <code>test_dataset_caching</code> (3/10), <code>test_client_bag_staging</code>,
+  <code>test_estimate_bag_size</code>, <code>core/test_connection_mode</code>, <code>test_offline_init</code>,
+  <code>test_schema_pin</code>, <code>test_vocabulary</code>, <code>asset/test_null_sentinel_processor</code>,
+  <code>feature/test_features</code>, and others in <code>execution/</code> (§3.6).</li>
+<li><code>tests/schema/</code> live tests hard-code <code>hostname="localhost"</code> and each creates
+  its own catalog; three of them are read-only and could share
+  <code>schema/conftest.py</code>'s session catalog.</li>
+<li>When the server rejects the credential, every one of the 832 live tests
+  errors individually at setup with a 401 (observed while preparing this plan)
+  instead of one clear "not logged in to <host>" message.</li>
+</ul>
+<h3 id="34-overlap-and-duplication">3.4 Overlap and duplication</h3>
+<p><strong>True duplicates — delete:</strong>
+- <code>dataset/test_catalog_dataset_functions.py::test_dataset_creation</code>,
+  <code>::test_dataset_add_delete</code> are line-for-line copies of the same-named tests in
+  <code>test_datasets.py</code> (<code>test_dataset_spec</code> ~80%); fold the two unique tests into
+  <code>test_datasets.py</code> and delete the module.
+- ~13 tests inside <code>dataset/test_denormalize.py</code> (L1498≡L1364, L1626≡L1205;
+  L1106/L1404/L1426 ⊂ L1514; L1124/L1163/L1452 identical calls; L1276/L1440 ⊂
+  L1087; L407 ⊂ L454; L1262 ⊂ L34+L1663) and L294/L318 repeat
+  <code>test_schema_paths.py</code>.
+- <code>dataset/test_split.py</code> L941/959/972/988 re-check argument validation already
+  unit-tested in <code>test_split_helpers.py</code>, each paying a catalog reset.
+- <code>dataset/test_dataset_caching.py::TestCacheStatusTransitions</code> repeats
+  <code>test_bag_cache.py</code> status tests.
+- <code>dataset/test_restructure.py</code> L943/L976 are weaker copies of
+  <code>test_bag_feature_values.py::test_feature_values_yields_typed_records</code>.
+- <code>dataset/test_realworld_patterns.py</code> L375/L388 (strict xfail, live) pin what
+  <code>local_db/test_denormalizer.py::TestRB08CompositeFKAssertion</code> pins offline.
+- <code>model/test_catalog.py::TestFindFeaturesDedupSmoke</code> repeats
+  <code>feature/test_features.py::test_find_features</code>.
+- <code>feature/test_retired_apis.py</code> asserts <code>AttributeError</code> against a live
+  catalog (two of them via a full rebuild + bag download); under the repo's
+  no-shims rule these can go, or become <code>hasattr</code> checks on the classes.</p>
+<p><strong>Overlapping, distinct paths — merge into one module per area:</strong>
+- Bag caching: <code>test_dataset_caching</code>, <code>test_deterministic_cache</code>, cache parts
+  of <code>test_bag_api_coverage</code> and <code>test_download</code>.
+- Restructure unit tests: <code>tests/test_restructure_assets.py</code> +
+  <code>dataset/test_restructure_helpers.py</code>.
+- Online→offline round trip: <code>core/test_connection_mode</code>,
+  <code>test_offline_init</code>, <code>test_offline_mode_smoke</code> (four tests of one behaviour).
+- Live annotation checks: <code>core/test_catalog_annotations.py</code> re-asserts navbar
+  content already unit-tested in <code>schema/test_annotations.py</code>; keep two live
+  tests (apply writes; idempotent overwrite).
+- Feature add/commit: <code>feature/test_features::test_add_feature</code>,
+  <code>::test_add_asset_feature</code> (on <code>dataset_test</code>) vs
+  <code>execution/test_staged_features.py</code> (lighter fixture).</p>
+<p><strong><code>tests/execution/</code>, <code>experiment/</code>, <code>cli/</code>, <code>config/</code>:</strong>
+- Delete <code>test_asset_role_auto_tag.py</code> (10 tests, 668 lines of fakes) after
+  moving its three unique cases into <code>test_asset_upload.py::TestUpdateAssetExecutionTable</code>,
+  which tests the same function (<code>execution.py:1641</code> is a one-line wrapper).
+- <code>test_upload_public_api.py:71,107</code> ⊂ <code>test_commit_lifecycle.py:157,184</code>;
+  <code>test_status_migration.py:8</code> ≡ <code>test_state_store.py:112</code>;
+  <code>test_execution.py:933-980</code> ≡ <code>test_asset_upload.py::TestGetMetadataDescription</code>;
+  <code>test_provenance_contract.py</code> B5 ≡ <code>test_execution_readthrough.py:105</code>, A4 ⊂
+  <code>test_execution.py:380</code>.
+- <code>test_lineage_goldens.py</code> was the gate for the WalkEngine refactor, which has
+  landed; its 8 scenarios repeat <code>test_lookup_lineage_unit.py:955-1115</code>.
+  <code>test_lookup_lineage_unit.py:1810-1983</code> (12 tests) test the <code>_FakeML</code> helper
+  itself.
+- "Name is gone" checks that need a catalog or a subprocess:
+  <code>test_execution_registry.py:440</code> (full reset to run <code>hasattr</code>),
+  <code>test_execution_hierarchy.py:13</code>, <code>test_upload_cli.py:98/109/120</code> (three
+  subprocesses for removed flags), the retired pending surface
+  (<code>test_state_store.py:241/254/272</code>, live <code>test_pending_summary.py:164/179/194</code>).
+- Belongs upstream in deriva-py per the cross-repo rule:
+  <code>test_bag_loader_path_builder_refresh.py</code> (<code>hasattr</code> on a private deriva-py
+  method); <code>test_bag_commit_poc.py</code> (BagBuilder/Loader proof of concept, now
+  covered by <code>test_commit_lifecycle</code>).
+- Merge candidates: the "creator uploads, consumer downloads" scenario is built
+  six times (<code>test_execution.py:707,733,798</code>, <code>test_asset_role_contract.py:206,278</code>,
+  <code>test_download_asset_overwrite.py:297</code>); the two-execution chain is rebuilt per
+  test in <code>test_forward_lineage</code> (6), <code>test_find_executions_by_dataset</code> (7),
+  <code>test_lookup_lineage_live</code>; <code>test_rid_lease</code> + <code>test_rid_lease_retry</code> (same
+  function, two fakes); <code>test_upload_workdir_layout</code> into <code>test_bag_commit_unit</code>;
+  <code>test_bug_c_live_smoke</code> + <code>test_bug_e2_live_smoke</code> into the commit-paths module.
+- <code>test_lookup_provenance_unit.py</code> (5.5k lines) is organised by PR history and
+  carries ~9 A/B equivalence tests that should be one parametrised mode matrix
+  (workers × batched/per-node × prefetch) over shared scenarios; <code>_canonical</code> is
+  imported from <code>test_lineage_goldens</code> 15 times — move shared fakes to a helper
+  module.
+- Order/ordering bugs: <code>test_find_workflows_sort.py:65,78</code> and
+  <code>test_find_executions_sort.py:72,85</code> assert newest-first by sorting RID
+  strings (violates the RID-ordering rule; assert on <code>RCT</code>).
+- <code>test_workflow_from_catalog.py:77</code> fails under the documented
+  <code>DERIVA_ML_ALLOW_DIRTY=true</code> (its fixture removes other env escape hatches but
+  not that one).
+- Always-skipping live tests that still pay a reset: <code>test_execution.py:1417</code>
+  (no Subjects on an empty catalog), <code>test_forward_lineage.py:85</code>,
+  <code>test_lookup_lineage_live.py:225</code> (calls <code>Dataset._create_dataset_record</code>,
+  which no longer exists), <code>test_bug_c_live_smoke.py:177</code>.
+- <code>test_ml</code> used only as a placeholder or for SQLite/filesystem work (each pays a
+  full reset): <code>test_execution_registry.py</code> (~10), <code>test_storage.py</code> (6),
+  <code>test_upload_cli.py:23,61</code>, <code>test_find_executions_by_dataset.py:131,137</code>,
+  <code>test_rid_lease_idempotency_contract.py</code>.
+- Read-only scenarios rebuilt per test: <code>test_lookup_provenance_live.py:81</code>
+  <code>rescan_scenario</code> (×5), <code>test_experiment.py:57</code> <code>completed_execution</code> (~20
+  tests), <code>TestExecutionNesting</code> (11). <code>test_lookup_lineage_live.py:259</code> uploads
+  250 assets to pin a URL-length bug <code>test_producers_of_dataset_members.py:135</code>
+  already pins.
+- Leaks: <code>test_run_notebook_cli.py</code> runs <code>cli.main()</code> in-process and leaves
+  <code>DERIVA_ML_NOTEBOOK_PATH</code> / <code>DERIVA_ML_ALLOW_DIRTY</code> set; ambient
+  <code>DERIVA_ML_PROVENANCE_WORKERS</code> changes provenance-unit behaviour;
+  <code>test_execution.py:863,904</code> use raw <code>os.chdir</code>; subprocess tests write to
+  <code>~/.deriva-ml</code>.
+- Hard-coded RID literals in unit modules: <code>test_lookup_lineage_unit</code> (198),
+  <code>test_state_machine</code> (47), <code>tests/config</code> (~90); newer modules already use a
+  <code>_rid(n)</code> generator.
+- Timing-dependent unit tests: the concurrency probes in
+  <code>test_lookup_lineage_unit.py:133,189,901</code> sleep (≈6 s of the module's 7 s).</p>
+<p><strong>Fine as is:</strong> the <code>local_db/</code> denormalize modules (planner rules,
+<code>Denormalizer</code>, <code>_denormalize_impl</code>, selector, grain, feature records each test
+their own layer); <code>test_split_partition_by</code>; <code>test_multi_anchor_bag_cache</code>;
+the dataset-version unit/live pair; <code>clone_via_bag</code> unit vs integration;
+<code>schema_cache</code>/<code>schema_diff</code>.</p>
+<h3 id="35-weak-tests">3.5 Weak tests</h3>
+<ul>
+<li>~50 runtime <code>pytest.skip(...)</code> guards on fixture data ("Need at least one
+  dataset", "No images in test data", …). The demo data always has those rows,
+  so a skip can only mean a broken fixture — which the guard then hides.
+  Examples: <code>test_bag_builder</code> ×10, <code>test_restructure</code> ×13,
+  <code>test_format_b_bag</code> ×4, <code>core/test_rid_resolution.py</code> L33/78/83/97.</li>
+<li>Tests that always skip or are vacuous:
+  <code>dataset/test_denormalize_freshness.py:43</code> (the demo top dataset has no direct
+  Subject members, so it skips every run);
+  <code>local_db/test_paged_fetcher_live.py</code> (runs on an empty catalog; asserts
+  <code>&gt;= 0</code> over zero rows).</li>
+<li>Tests that cannot fail: <code>test_denormalize.py:584</code>
+  (<code>except (ValueError, Exception): pass</code> also swallows the assertion),
+  L604 (flag never asserted), L634 (never calls denormalize);
+  <code>if col in df.columns:</code> guards that never hold on the demo data (L1231, L1189,
+  L1246, …); <code>test_restructure.py:895</code> asserts only <code>isinstance(result, dict)</code>;
+  <code>core/test_catalog_annotations.py:174</code> tautology.</li>
+<li>Hard-coded RID literals (repo rule) in unit tests:
+  <code>test_tf_adapter_logic</code> (36), <code>test_validate_dataset_spec_unit</code> (31),
+  <code>test_target_resolution</code> (30), <code>test_validate_execution_configuration_unit</code>
+  (30), <code>test_torch_adapter_logic</code> (28), <code>test_restructure_assets</code>; and in a live
+  test, <code>test_validate_specs_live:80</code>.</li>
+</ul>
+<h3 id="36-leaks-outside-the-test">3.6 Leaks outside the test</h3>
+<ul>
+<li><code>model/test_database.py</code> constructs <code>DerivaML</code> without <code>working_dir</code>, writing
+  schema caches and bags under <code>~/.deriva-ml/localhost/&lt;catalog_id&gt;/</code>; a
+  unit-only run created <code>~/.deriva-ml/test.example.org/</code>.</li>
+<li><code>notebook_test</code> sets <code>JUPYTER_PATH</code> and never restores it.</li>
+<li><code>configure_logging</code> tests restore only the <code>deriva_ml</code> logger; levels on
+  <code>hydra</code>, <code>deriva</code>, <code>bdbag</code>, <code>bagit</code> leak.</li>
+<li><code>dataset/test_tf_adapter_logic.py:631/635</code> reseeds global <code>random</code>.</li>
+<li><code>tests/test_restructure_assets.py</code> assigns module attributes directly instead
+  of <code>monkeypatch.setattr</code>.</li>
+</ul>
+<h3 id="37-coverage">3.7 Coverage</h3>
+<p>Measured with <code>pytest --cov=deriva_ml</code> per subset, then combined.</p>
+<table>
+<thead>
+<tr>
+<th>run</th>
+<th>statement coverage of <code>src/deriva_ml</code> (16,878 statements)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unit only (no catalog reachable)</td>
+<td><strong>65 %</strong> (5,825 missed)</td>
+</tr>
+<tr>
+<td>full suite against localhost</td>
+<td><strong>84 %</strong> (2,774 missed)</td>
+</tr>
+</tbody>
+</table>
+<p>The integration tier adds about 3,050 statements (18 points) that no unit test
+reaches.</p>
+<p><strong>Thin even with the full suite:</strong>
+- <code>core/mixins/annotation.py</code> 27 %. This is the documented <code>apply_annotations</code>
+  public API (ADR-0007) that the <code>use-annotation-builders</code> skill depends on.
+- <code>catalog/clone.py</code> 26 % and <code>catalog/localize.py</code> 34 % (and the localize
+  integration tests fail, §3.1).
+- <code>run_model.py</code> 30 %, <code>run_notebook.py</code> 33 %, <code>execution/find_caller.py</code> 49 %.
+- <code>dataset/tf_adapter.py</code> 21 % and <code>dataset/torch_adapter.py</code> 22 %:
+  <code>test_tf_adapter_logic.py</code>/<code>test_torch_adapter_logic.py</code> <code>importorskip</code> the
+  frameworks, which are not dev dependencies, so they never run. Either add an
+  optional <code>ml</code> dependency group to CI or accept the gap explicitly.
+- <code>cache_tui.py</code> 14 % and <code>bump_version.py</code> 16 % (tooling; low priority).</p>
+<p>The core paths are well covered: <code>core/mixins/execution</code> 94 %, the provenance
+engine 94 %, <code>bag_builder</code> 91 %, <code>dataset/dataset</code>, <code>execution/execution</code> and
+<code>core/base</code> 88 %. The restructure should hold the 84 % line, not chase it.
+Step 3 deletes only tests whose lines another test covers, and the PR for
+each area reports coverage before and after.</p>
+<p>Modules that only integration tests reach (unit-only coverage &lt; 35 %):
+<code>cache_tui</code> 14 %, <code>catalog/localize</code> 16 %, <code>execution/provenance_backfill</code> 17 %,
+<code>demo_catalog</code> 20 %, <code>dataset/tf_adapter</code> 21 %, <code>schema/create_schema</code> 21 %,
+<code>dataset/torch_adapter</code> 22 %, <code>core/mixins/annotation</code> 22 %,
+<code>core/mixins/vocabulary</code> 23 %, <code>core/mixins/asset</code> 24 %,
+<code>dataset/bag_builder</code> 24 %, <code>dataset/dataset_bag</code> 25 %, <code>core/mixins/workflow</code>
+26 %, <code>catalog/clone</code> 26 %, <code>core/mixins/feature</code> 28 %,
+<code>experiment/experiment</code> 29 %, <code>dataset/dataset</code> 31 %, <code>execution/execution</code>
+34 %.</p>
+<h2 id="4-where-the-time-goes">4. Where the time goes</h2>
+<p>Full suite against the local deriva-docker stack, one subset per process, run
+in sequence (2026-12-01):</p>
+<table>
+<thead>
+<tr>
+<th>subset</th>
+<th>wall clock</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/dataset/</code></td>
+<td><strong>54 min</strong></td>
+<td>656 passed, 2 failed, 7 skipped</td>
+</tr>
+<tr>
+<td><code>tests/execution/</code></td>
+<td>8.0 min</td>
+<td>910 passed, 4 failed</td>
+</tr>
+<tr>
+<td><code>tests/feature/</code></td>
+<td>4.7 min</td>
+<td>80 passed, 15 errors</td>
+</tr>
+<tr>
+<td><code>tests/model/</code></td>
+<td>3.5 min</td>
+<td>121 passed</td>
+</tr>
+<tr>
+<td><code>tests/core/</code></td>
+<td>2.7 min</td>
+<td>306 passed</td>
+</tr>
+<tr>
+<td><code>tests/catalog/</code></td>
+<td>2.6 min</td>
+<td>63 passed, 5 failed</td>
+</tr>
+<tr>
+<td><code>tests/experiment/</code></td>
+<td>1.7 min</td>
+<td>31 passed, 1 failed</td>
+</tr>
+<tr>
+<td><code>tests/schema/</code></td>
+<td>1.4 min</td>
+<td>49 passed</td>
+</tr>
+<tr>
+<td><code>tests/asset/</code>, <code>cli/</code>, top-level, <code>local_db/</code>, <code>tools/</code>, <code>config/</code>, <code>src/</code> doctests</td>
+<td>3.2 min together</td>
+<td>2 failures + doctest collection error</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td><strong>82 min</strong></td>
+<td>29 failures or errors (§3.1)</td>
+</tr>
+</tbody>
+</table>
+<p>Without a catalog, the 2,709 pure tests run in about 2.5 minutes.</p>
+<p>Where the 82 minutes go, from <code>--durations</code>, split by each test's fixture tier:</p>
+<table>
+<thead>
+<tr>
+<th>fixture tier</th>
+<th>tests</th>
+<th>setup</th>
+<th>test body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>full demo rebuild (<code>dataset_test</code>, <code>catalog_with_datasets</code>, <code>materialized_bag_with_feature</code>, …)</td>
+<td>207</td>
+<td><strong>40.5 min</strong> (median 11.2 s per test)</td>
+<td>4.5 min</td>
+</tr>
+<tr>
+<td>tests calling <code>reset()</code> + <code>ensure_datasets()</code> in the body (<code>test_bag_api_coverage</code>, caching modules, walk perf)</td>
+<td>59</td>
+<td>0.5 min</td>
+<td><strong>10.8 min</strong></td>
+</tr>
+<tr>
+<td><code>reset()</code> only (<code>test_ml</code>, <code>deriva_catalog</code>)</td>
+<td>488</td>
+<td>9.3 min (median 0.6 s)</td>
+<td>9.9 min</td>
+</tr>
+<tr>
+<td><code>populated_catalog</code></td>
+<td>28</td>
+<td>2.1 min</td>
+<td>0.2 min</td>
+</tr>
+</tbody>
+</table>
+<p>So about <strong>60 of the 82 minutes are catalog setup</strong>, most of it rebuilding the
+same demo data. The slowest single tests (13–16 s each) are cache and bag API
+tests that rebuild the demo data and then export a bag inside the test body.</p>
+<p><strong>Projected after the restructure</strong> (an estimate, to be measured in step 2 of
+§7):
+- Full-rebuild tiers (about 51 min today) become about 60 per-test copies plus
+  about 25 module copies at 0.7 s, plus about 25 module-scoped bag downloads:
+  roughly 3 minutes.
+- <code>reset()</code>-only tests become per-test copies: about 488 × 0.7 s ≈ 5.7 min,
+  against 9.3 min today. Tests that only use <code>test_ml</code> as a placeholder move
+  to the unit tier.
+- Duplicate deletions (§3.4) remove a few more minutes of test bodies.
+- <strong>Integration tier: roughly 25–30 minutes in sequence</strong>, down from 82.
+  Per-test isolation also makes <code>pytest-xdist</code> safe, which should bring it to
+  about 10 minutes on a laptop, depending on Postgres contention.
+- <strong>Unit tier: about 2.5 minutes</strong>, on every PR in CI.</p>
+<h2 id="5-rebuild-vs-restore">5. Rebuild vs. restore</h2>
+<p>Measured on the local deriva-docker stack (Apple-silicon laptop, Postgres
+16.13), three rounds each. The "golden" catalog is today's
+<code>WITH_DATASETS</code> state: 7 datasets, 12 subjects, 12 images, 3 features, 37 MB
+in Postgres. Every restored catalog was checked for matching counts and for a
+<strong>dataset-version snapshot read</strong> (<code>strict_version_snapshot_catalog</code> plus
+<code>list_dataset_members(version=…)</code> on the first version of the top dataset).
+The benchmark script is <code>bench_reset.py</code>. It will be committed under
+<code>tests/integration/tools/</code> in step 2 of §7, so the numbers can be re-measured.</p>
+<table>
+<thead>
+<tr>
+<th>strategy</th>
+<th>per reset</th>
+<th>correct state?</th>
+<th>dataset-version snapshots</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Full rebuild: <code>create_ml_catalog</code> + domain schema + populate + features + datasets</td>
+<td><strong>21.4 – 23.8 s</strong> (catalog + schemas 12.8 – 13.3 s, populate 1.3 – 3.8 s, features 3.6 – 3.8 s, datasets 3.3 – 3.4 s)</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Today: <code>CatalogManager.reset()</code> + <code>ensure_datasets()</code></td>
+<td><strong>9.3 – 10.1 s</strong> (<code>reset()</code> 1.3 – 2.6 s, rebuild 6.9 – 8.6 s)</td>
+<td>mostly (see §3.2 for what it misses)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>deriva-py <code>clone_catalog()</code> (HTTP)</td>
+<td><strong>14.8 – 15.5 s</strong></td>
+<td>counts match</td>
+<td><strong>broken</strong>: 409 <code>SnapshotUnavailable</code></td>
+</tr>
+<tr>
+<td>deriva-py <code>DerivaBackup</code> (once, 2.3 s, 43 KB bag) → <code>DerivaRestore</code></td>
+<td><strong>16.6 – 17.5 s</strong></td>
+<td>counts match</td>
+<td><strong>broken</strong>: 409 <code>SnapshotUnavailable</code></td>
+</tr>
+<tr>
+<td>Postgres <code>CREATE DATABASE … TEMPLATE golden</code>, <strong>new catalog id</strong> (ERMrest creates and registers an empty catalog, then its database is replaced)</td>
+<td><strong>0.71 – 0.73 s</strong> (2.4 s on the first, cold copy; HTTP create 0.37 s + copy 0.3 s)</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Postgres template, <strong>same catalog id</strong> (drop and recreate the database in place)</td>
+<td><strong>0.22 – 0.29 s</strong> swap, plus 0.07 – 0.2 s for the first request</td>
+<td>yes; rows added beforehand are gone</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>ERMrest alias create / retarget</td>
+<td>0.011 s / 0.016 s</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>What the numbers say:</p>
+<ul>
+<li><strong>Only the Postgres copy preserves history.</strong> HTTP clone and backup/restore
+  both truncate catalog history. Every <code>Dataset_Version.Snapshot</code> then points
+  at a snaptime the new catalog doesn't have, so any test that reads a dataset
+  at a version (bag download, <code>list_dataset_members(version=)</code>, provenance,
+  version diffs) would fail or need a different code path. They are also
+  slower than today's reset, so both are out.</li>
+<li><strong>A template copy is 13x (new id) to 35x (same id) faster than today's
+  reset</strong>, and ~30x faster than a rebuild, with exactly the golden state:
+  history, annotations, ACLs, vocab terms, asset rows and all. It needs no
+  hand-written table lists, so nothing can drift from <code>demo_catalog.py</code>.</li>
+<li><strong>Most of a rebuild is catalog creation.</strong> <code>create_ml_catalog</code> plus the domain
+  schema takes 13 s, more than populating, features and datasets together.
+  Every test that makes its own catalog today (<code>tests/schema/</code>, migration,
+  cascade, ACL) pays that 13 s.</li>
+<li><strong>Freezing the golden template is cheap</strong> (0.29 s): a one-time copy into a
+  database with <code>ALLOW_CONNECTIONS false</code>, so no ERMrest process holds a
+  connection that would block later <code>TEMPLATE</code> copies.</li>
+<li><strong>Alias swapping adds nothing.</strong> It is cheap, but tests construct a new
+  <code>DerivaML</code> per test anyway, so a stable name buys no speed.</li>
+<li><strong>Hatrac is unaffected.</strong> Asset URLs are content-addressed
+  (<code>/hatrac/&lt;table&gt;/&lt;md5&gt;.&lt;file&gt;</code>) and contain no catalog id, so copies share
+  the golden's uploaded objects.</li>
+<li><strong>Deleted catalogs are not freed.</strong> ERMrest only marks a catalog deleted;
+  its database stays on disk until <code>ermrest-registry-purge</code> runs, and nothing
+  schedules that in deriva-docker. This benchmark alone left 11 databases
+  (389 MB). The test plugin must drop its own catalogs' databases.</li>
+</ul>
+<h2 id="6-proposed-design">6. Proposed design</h2>
+<h3 id="61-two-tiers-enforced-by-directory">6.1 Two tiers, enforced by directory</h3>
+<pre><code>tests/
+  conftest.py          # process hygiene only (see 6.5); no catalog fixtures
+  helpers/             # shared fakes and builders: rid() generator, _FakeML,
+                       #   _canonical, canned schemas (regenerated, see 7)
+  unit/                # never touches the network
+    conftest.py        # fails collection if a test requests a server fixture
+    core/ model/ asset/ schema/ catalog/ feature/ tools/ config/ cli/
+    dataset/           # split, subsample, restructure, bag cache, adapters, validators
+    denormalize/       # planner, Denormalizer, _denormalize_impl, selector, grain
+    local_db/          # paged fetcher, result cache, workspace, manifests
+    execution/         # state machine/store, registry, workflow identity, storage
+    upload/            # asset_upload(+auto_tag cases), bag_commit(+workdir), leases
+    provenance/        # lineage, closure semantics, one read-mode matrix, html, models
+  integration/         # needs a Deriva server; auto-marked `integration`
+    conftest.py        # server + catalog fixtures (6.2, 6.3)
+    core/ schema/ catalog/ feature/ experiment/
+    dataset/           # crud, versions, bag (download/builder/api), bag cache, denormalize e2e
+    execution/         # lifecycle (+contract), registry, nesting
+    upload/            # commit paths (lifecycle+public api+role contract+bug repros), asset I/O
+    provenance/        # contract, find_executions (one shared chain), rescan
+</code></pre>
+<ul>
+<li><code>testpaths = ["tests/unit", "src"]</code>, so a bare <code>uv run pytest</code> is the unit
+  tier plus doctests: no network, about 2.5 minutes today. The integration tier
+  is <code>uv run pytest tests/integration</code>.</li>
+<li><code>tests/integration/conftest.py</code> adds the <code>integration</code> marker to everything
+  under it, and <code>slow</code> stays as an opt-in marker for perf probes and the
+  250-asset test. Every <code>skipif(not DERIVA_HOST)</code> gate and every hand-placed
+  <code>integration</code> marker is deleted.</li>
+<li>Mixed modules are split in two. Test history is kept with <code>git mv</code> plus one
+  extraction commit per module.</li>
+</ul>
+<h3 id="62-a-dedicated-test-server">6.2 A dedicated test server</h3>
+<p><code>tests/integration/server.py</code> is a pytest plugin plus a small CLI
+(<code>uv run python -m tests.integration.server up|down|status|login</code>).</p>
+<ul>
+<li><strong>Host selection and safety: the suite is standalone</strong> (Carl, 2026-12-01: no
+  test may connect to eye-ai or any shared server). Before step 1, a
+  <code>DERIVA_HOST</code> exported for other work would have pointed a suite that creates
+  and drops catalogs at that server. Step 1 adds <code>tests/host_guard.py</code>, checked
+  in <code>pytest_configure</code>: the host must be <code>localhost</code>, a loopback address, or a
+  name under the reserved <code>.localhost</code> / <code>.test</code> suffixes. Anything else aborts
+  the run before collection, with no override. The only other network
+  dependency in test code, the unused <code>MLCatalog</code> helper that <code>git clone</code>d
+  deriva-ml from GitHub, is deleted.</li>
+<li><strong>Preflight.</strong> One session-start check of <code>GET /authn/session</code> and of
+  catalog-create permission. On failure the run exits once with the exact login
+  command, instead of 832 setup errors.</li>
+<li><strong>Stack lifecycle.</strong> <code>up</code> runs <code>docker compose --env-file
+  ~/.deriva-docker/env/&lt;env&gt;.env up -d</code> in <code>$DERIVA_DOCKER_DIR/deriva</code>
+  (default <code>~/GitHub/deriva-docker</code>) and waits until <code>/ermrest/</code> answers;
+  <code>down</code> stops it. deriva-docker hard-codes container names and binds 443, so
+  there is one stack per machine. It can be the developer's own localhost
+  stack, because tests only ever touch catalogs they created.</li>
+<li><strong>Ownership and cleanup.</strong> Every catalog the suite creates carries
+  <code>name = "deriva-ml-test"</code> and a session id in its description. Session start
+  deletes stale test catalogs (crash leftovers older than a few hours); it
+  never touches any other catalog.</li>
+<li><strong>Upstream follow-ups (deriva-docker, not this PR).</strong> A slim compose profile
+  (postgres, web, rproxy, keycloak, logging, queue; no monitoring, Jupyter, MCP
+  or chatbot) and a credenza service client, so CI can log in non-interactively
+  with <code>deriva-credenza-auth-utils service-login</code>.</li>
+</ul>
+<h3 id="63-ground-states-as-frozen-templates">6.3 Ground states as frozen templates</h3>
+<p>Two named ground states replace the four <code>CatalogState</code> levels:</p>
+<ul>
+<li><strong><code>empty</code></strong>: ML schema plus the <code>test-schema</code> domain schema, with sentinels
+  and the system vocabulary terms.</li>
+<li><strong><code>demo</code></strong>: <code>empty</code> plus subjects and images, features, and nested datasets
+  with versions. Today's <code>populated</code> level (28 tests) folds into <code>demo</code>, since
+  its extra cost is paid only when the template is built.</li>
+</ul>
+<p>Each state is built through the public API by one deterministic builder (on top
+of <code>demo_catalog.py</code>). The builder returns a <code>DemoManifest</code> of the RIDs it
+created, so tests look data up by name instead of searching and skipping.</p>
+<p><strong>Ground states are built fresh every session, never stored</strong> (Carl,
+2026-12-01). At session start the builders create the <code>empty</code> and <code>demo</code>
+catalogs through the public API (about 35 s together). Each is frozen into a
+session-private template database (6.4), copies are made from those, and at
+session end the templates and every copy are dropped. Nothing persists between
+sessions: no <code>pg_dump</code> files, no cached template databases, and no fingerprint
+logic to go stale. Every run starts from what the current code builds. 35 s
+per session is noise against a 25–30 minute tier.</p>
+<p>Fixtures:</p>
+<table>
+<thead>
+<tr>
+<th>fixture</th>
+<th>scope</th>
+<th>what you get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>empty_catalog</code></td>
+<td>function</td>
+<td>a fresh copy of <code>empty</code>; mutate freely</td>
+</tr>
+<tr>
+<td><code>demo_catalog</code></td>
+<td>function</td>
+<td>a fresh copy of <code>demo</code>; mutate freely</td>
+</tr>
+<tr>
+<td><code>demo_catalog_ro</code></td>
+<td>module</td>
+<td>one copy per module, read-only by contract; teardown fails the module if the catalog's snaptime moved</td>
+</tr>
+<tr>
+<td><code>demo_bag_ro</code></td>
+<td>module</td>
+<td>the demo top dataset downloaded and materialized once per module</td>
+</tr>
+<tr>
+<td><code>make_ml</code></td>
+<td>function</td>
+<td><code>DerivaML</code> factory that always sets <code>working_dir</code> and <code>cache_dir</code> under <code>tmp_path</code></td>
+</tr>
+</tbody>
+</table>
+<p>There is no <code>reset()</code>: a test that needs a clean state gets a new copy, and
+copies are deleted at teardown. Schema-mutating tests (migration, cascade, ACL)
+use <code>empty_catalog</code> like everyone else, so their DDL never outlives the test.</p>
+<h3 id="64-reset-backend-postgres-template-a-new-catalog-per-lease">6.4 Reset backend: Postgres template, a new catalog per lease</h3>
+<p><strong>Recommendation:</strong> each <code>empty_catalog</code>/<code>demo_catalog</code> (function scope) and
+each <code>demo_catalog_ro</code> (module scope) is a fresh catalog id whose database is
+copied from the frozen template, at about 0.7 s. Per test, not per module or
+per session, for every test that writes; per module for read-only modules.</p>
+<ul>
+<li><strong>Why per test:</strong> at 0.7 s a fresh copy costs less than today's <code>reset()</code>
+  alone (1.3 – 2.6 s), and it removes every isolation bug in §3.2 by
+  construction. Module- or session-level sharing is kept only where it saves
+  real work: a shared downloaded bag, or a scenario that is expensive to build
+  on top of the template (the lineage chain, <code>completed_execution</code>).</li>
+<li><strong>Why a new id rather than the 0.25 s same-id swap:</strong> a same-id swap rewinds
+  the RID sequence and the catalog's snaptime, so the next test re-issues RIDs
+  the previous test already saw under the same <code>(host, catalog_id)</code>. Any
+  client-side cache keyed that way (schema cache, bag cache, workspace SQLite)
+  could then serve stale data across tests, the kind of silent failure the
+  RID rules in CLAUDE.md warn about. A new id avoids this for 0.45 s more.
+  Same-id stays available as an opt-in for a hot loop that needs it.</li>
+<li><strong>Mechanics:</strong></li>
+<li><code>POST /ermrest/catalog</code> (<code>name="deriva-ml-test"</code>) creates and registers
+     the catalog.</li>
+<li><code>DROP DATABASE _ermrest_catalog_&lt;id&gt; WITH (FORCE)</code>, then
+     <code>CREATE DATABASE … TEMPLATE dmltest_tpl_&lt;state&gt;_&lt;session&gt; OWNER ermrest</code>,
+     both via <code>docker exec &lt;postgres container&gt; psql</code>.</li>
+<li>On release, <code>DELETE</code> the catalog through ERMrest, then drop its database
+     and registry row directly, since nothing else purges it.</li>
+<li><strong>Template build, per session:</strong> the normal API builders build the
+  catalogs (13 s for <code>empty</code>, about 22 s for <code>demo</code>). Each is then copied once
+  into <code>dmltest_tpl_&lt;state&gt;_&lt;session&gt;</code> with <code>ALLOW_CONNECTIONS false
+  IS_TEMPLATE true</code> (0.3 s), so no ERMrest connection can block later copies.
+  The built source catalogs are deleted, and the templates are dropped at
+  session end. A stale <code>dmltest_tpl_*</code> from a crashed session is dropped the
+  next time the plugin starts. Under xdist, the controller builds the templates
+  once and workers only copy.</li>
+<li><strong>Fallback when the test process can't reach Postgres</strong> (a remote host): the
+  same fixtures are served by building through the API. <code>empty_catalog</code> costs
+  13 s, <code>demo_catalog</code> 22 s, and mutating demo tests share one copy per module.
+  The fixture API is identical, so tests don't care which backend runs. The
+  backend is chosen automatically: Postgres template if
+  <code>docker exec $DERIVA_TEST_PG_CONTAINER</code> (default <code>deriva-postgres</code>) works,
+  API build otherwise; <code>DERIVA_TEST_RESET=template|build</code> overrides.</li>
+<li><strong>Safety:</strong> the plugin only ever drops databases named
+  <code>_ermrest_catalog_&lt;id&gt;</code> for ids it created this session, or stale ones whose
+  registry <code>name</code> is <code>deriva-ml-test</code>, and <code>dmltest_tpl_*</code> templates it owns.
+  It drops them by explicit name. It never calls <code>ermrest-registry-purge</code>:
+  that script's <code>-a</code> flag purges every catalog except 0, live ones included,
+  and the script assumes Postgres runs in the same container.</li>
+</ul>
+<h3 id="65-process-hygiene-autouse-root-conftest">6.5 Process hygiene (autouse, root conftest)</h3>
+<p>Snapshot and restore <code>os.environ</code> (covers <code>JUPYTER_PATH</code>,
+<code>DERIVA_ML_NOTEBOOK_PATH</code>, <code>DERIVA_ML_ALLOW_DIRTY</code>,
+<code>DERIVA_ML_PROVENANCE_WORKERS</code>), the working directory, logger levels, and
+the global <code>random</code> state. Point <code>HOME</code>-derived cache defaults (<code>~/.deriva-ml</code>)
+at a session tmp dir. Keep the existing multirun-singleton reset.
+<code>log_test_boundaries</code> (print noise) goes.</p>
+<h3 id="66-ci">6.6 CI</h3>
+<p>A new <code>tests.yml</code> workflow runs <code>uv sync</code> + <code>uv run pytest</code> (unit tier and
+doctests) on every PR and push to <code>main</code>. This alone would have caught every
+§3.1 breakage. Running the integration tier in CI needs the upstream slim
+stack and service client (6.2); until then, run it locally and in a nightly
+self-hosted job.</p>
+<h2 id="7-migration-plan">7. Migration plan</h2>
+<p>Each step is its own PR, and the suite stays green between steps.</p>
+<ol>
+<li><strong>Fix what is broken on <code>main</code>, and add unit CI.</strong> The doctest indentation,
+   the staging fake, the restructure mock, the <code>ALLOW_DIRTY</code> fixture gap,
+   the <code>TestFiles</code> helper, and the five tests written before the provenance
+   sentinels (§3.1), plus the <code>tests.yml</code> workflow, a host guard (6.2) so no
+   test can reach a non-local server, and removal of the unused
+   <code>MLCatalog</code> helper (the only test code that cloned from GitHub). Small; can
+   land first and independently. The <code>clone_via_bag</code>/<code>localize_assets</code>
+   sentinel-URL failure is a product bug and goes to its own PR.</li>
+<li><strong>Server plugin and template fixtures.</strong> Add <code>tests/integration/server.py</code>,
+   the ground-state builders, the template backend and the fixtures in §6.3,
+   alongside the old ones. Port one read-only module (<code>test_denormalize.py</code>)
+   and one mutating module (<code>test_dataset_version.py</code>) as the proof, and
+   record before/after wall clock.</li>
+<li><strong>Move and dedupe, one area per commit.</strong> Create <code>tests/unit</code> and
+   <code>tests/integration</code>, then move each area: <code>git mv</code>, split mixed modules,
+   apply the §3.4 deletions and merges, swap <code>test_ml</code>/<code>dataset_test</code> for
+   <code>empty_catalog</code>/<code>demo_catalog</code>/<code>demo_catalog_ro</code>, and turn data-guard skips
+   into asserts. Regenerate <code>tests/helpers/schemas/demo-catalog-schema.json</code> from the
+   <code>demo</code> template (it predates Observation, ClinicalRecord and the feature
+   tables) so schema-only tests can run offline.
+   <em>Progress:</em> <code>dataset</code> is done (one PR per area from here on): 43.6 →
+   11.3 min live, 298 integration + 300 unit tests, no statement coverage lost
+   (one line restored by hand), 346 newly reached. Interrupted sessions'
+   leftovers are now purged by PID at the next session start.
+   <code>execution</code> is done: 8.1 → 4.9 min (unit + live), 115 integration + 711
+   unit tests, every test runs (four always-skipping tests fixed), lineage
+   goldens retired, no statement coverage lost (28 restored by hand after a
+   line-mapped diff). Deferred: reorganising <code>test_lookup_provenance_unit</code>
+   into one parametrised read-mode matrix; moving
+   <code>test_bag_loader_path_builder_refresh</code> upstream to deriva-py.
+   <code>feature</code> is done: 4.8 → 1.1 min, 41 integration + 42 unit tests; the
+   only statements lost are the retired <code>DerivaML.add_features</code> shim's
+   (its "retired API" test went with the no-shims rule; removing the shim
+   itself is a separate product change). <code>model</code> is done: 4.1 → 1.7 min,
+   51 integration + 69 unit tests, no statement coverage lost (the default
+   working-dir branch is now tested with <code>Path.home()</code> redirected instead
+   of by writing into <code>~/.deriva-ml</code>). Known leak, not yet fixed: the
+   execution area's workflow-script and notebook subprocess tests still
+   write under <code>~/.deriva-ml</code>. <code>core</code> is done: 2.7 → 2.0 min, 64
+   integration + 222 unit tests, no statement coverage lost; the online →
+   offline round trip is kept once, the live annotation checks go from 9
+   to 2 (the Deriva-ML sub-menu is now pinned in
+   <code>tests/unit/schema/test_annotations.py</code>), and the strict-mode leak is gone.
+   <code>schema</code> is done: 1.6 → 0.6 min, 8 integration + 42 unit tests, no
+   statement coverage lost; its tests no longer build catalogs of their
+   own (read-only consumers share a copy of <code>empty</code>, which
+   <code>create_ml_catalog</code> built this session). <code>catalog</code> is done: 2.7 →
+   0.9 min, 6 integration + 62 unit tests, one shared destination fixture
+   (an <code>empty</code> copy plus a schema-only clone of the demo source); the five
+   clone/localize tests still fail on the sentinel-URL product bug, now
+   in a fraction of the time. <code>experiment</code> is done: 1.7 → 0.8 min, 32
+   integration tests on one module-scoped scenario, no statement coverage
+   lost. The last areas (<code>asset</code>, <code>cli</code>, <code>config</code>, <code>local_db</code>, <code>tools</code>,
+   top level) went in one PR: 3.3 → 1.8 min, 39 integration tests, no
+   statement coverage lost; the vacuous paged-fetcher test runs on data,
+   the order-dependent migration tests each get a private catalog, and
+   the upload-CLI tests turned out not to need a server. Every test now
+   lives in <code>tests/unit/</code> or <code>tests/integration/</code> except
+   <code>tests/test_factories.py</code>, which step 4 deletes with
+   <code>CatalogManager</code>. <code>tests/helpers/schemas/demo-catalog-schema.json</code> is
+   now the <code>demo</code> ground state's schema (18 tables it lacked, among them
+   Observation, ClinicalRecord and the feature tables), written by
+   <code>tests/integration/tools/dump_demo_schema.py</code>. Step 3 is done.</li>
+<li><strong>Delete the old infrastructure</strong>: <code>CatalogManager</code>, <code>CatalogState</code>, the
+   legacy wrappers, <code>factories.py</code>/<code>test_factories.py</code> and the dead helpers.
+   Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
+   <em>Progress:</em> done. <code>tests/catalog_manager.py</code>, <code>tests/factories.py</code>,
+   <code>tests/test_factories.py</code>, the unused <code>tests/test-files/</code> and every legacy
+   fixture are gone. The catalog fixtures moved from the root conftest to
+   <code>tests/integration/conftest.py</code>, so a unit test cannot request one, and
+   collection fails for a <code>test_*.py</code> under <code>tests/</code> outside the two tiers.
+   The root conftest keeps only the host guard, the tier marking and the
+   multirun reset.</li>
+<li><strong>Optional: parallel integration runs.</strong> With isolated per-test copies,
+   <code>pytest-xdist -n auto</code> becomes safe; the controller builds the session
+   templates once before workers start copying.</li>
+</ol>
+<p>Hard-coded RID literals in unit tests (§3.5) are replaced with the <code>rid()</code>
+generator as each area moves in step 3.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.expand", "navigation.footer"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  <script data-mkdocs-jupyter-mathjax="{&quot;url&quot;: &quot;https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js&quot;, &quot;version&quot;: 4}">
+/* Shared by full pages and Material's instant navigation. */
+(() => {
+  const config = JSON.parse(document.currentScript.dataset.mkdocsJupyterMathjax);
+  if (window.mkdocsJupyterMathJax) return;
+
+  let loading;
+  let queue = Promise.resolve();
+  let previous = [];
+
+  const ready = async () => {
+    if (!loading) {
+      loading = (async () => {
+        let math = window.MathJax;
+        if (!math?.typesetPromise) {
+          const url = new URL(config.url, document.baseURI).href;
+          const existing = Array.from(document.scripts).find(script =>
+            script.src && (script.src === url || script.id === 'MathJax-script' ||
+              (/mathjax/i.test(script.src) &&
+               /\/(?:MathJax|latest|(?:tex|mml)(?:-mml)?-(?:chtml|svg))\.js(?:[?#]|$)/i.test(script.src))));
+          if (existing) {
+            if (!math?.startup?.promise) {
+              await new Promise((resolve, reject) => {
+                existing.addEventListener('load', resolve, { once: true });
+                existing.addEventListener('error', reject, { once: true });
+              });
+            }
+          } else {
+            // Keep site macros, delimiters and startup hooks when supplied.
+            const options = math || {};
+            window.MathJax = {
+              ...options,
+              loader: {
+                ...options.loader,
+                load: Array.from(new Set(['ui/safe', ...(options.loader?.load || [])]))
+              },
+              startup: { typeset: false, ...options.startup },
+              tex: {
+                tags: 'ams',
+                useLabelIds: true,
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true,
+                processEnvironments: true,
+                ...options.tex
+              }
+            };
+            await new Promise((resolve, reject) => {
+              const script = document.createElement('script');
+              script.src = config.url;
+              script.id = 'MathJax-script';
+              script.async = true;
+              script.onload = resolve;
+              script.onerror = reject;
+              document.head.appendChild(script);
+            });
+          }
+        }
+        math = window.MathJax;
+        await math.startup.promise;
+        return math;
+      })();
+    }
+    const math = await loading;
+    // A site owner can extend the v3 queue again on each navigation.
+    await math.startup.promise;
+    return math;
+  };
+
+  const unrendered = node => {
+    if (node.matches('mjx-container')) return [];
+    if (!node.querySelector('mjx-container')) return [node];
+    // In v3, scanning generated assistive MathML again produces nested output.
+    return Array.from(node.children).flatMap(unrendered);
+  };
+
+  const refresh = () => {
+    // A separate chain also serializes v3, without changing v4's startup promise.
+    queue = queue.then(async () => {
+      const notebooks = Array.from(document.querySelectorAll('.jupyter-wrapper'));
+      if (!notebooks.length && !previous.length) return;
+      if (notebooks.length === previous.length &&
+          notebooks.every((node, index) => node === previous[index])) return;
+      const math = await ready();
+      if (previous.length) {
+        math.typesetClear(previous);
+        math.texReset();
+      }
+      previous = notebooks.filter(node => node.isConnected);
+      const pending = previous.flatMap(unrendered);
+      if (pending.length) await math.typesetPromise(pending);
+    }).catch(error => console.error('mkdocs-jupyter: MathJax rendering failed', error));
+    return queue;
+  };
+
+  window.mkdocsJupyterMathJax = { refresh };
+  const start = () => {
+    if (typeof document$ !== 'undefined') document$.subscribe(refresh);
+    else refresh();
+  };
+  // Theme bundles and user-provided MathJax scripts can follow notebook content.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else start();
+})();
+
+</script>
+</body>
+</html>
