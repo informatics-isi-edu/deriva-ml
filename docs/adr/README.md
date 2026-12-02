@@ -33,6 +33,7 @@ the top of the ADR; a replaced decision is marked *Superseded*.
 | [0019](0019-lineage-walk-and-provenance-closure.md) | Lineage walk and provenance closure | Accepted |
 | [0020](0020-workflow-dirty-check-scope.md) | Workflow dirty-check scope | Accepted |
 | [0021](0021-design-documentation-lifecycle.md) | Design documentation lifecycle | Accepted |
+| [0022](0022-test-suite-tiers-and-template-catalogs.md) | Test suite: two tiers, a local-only server, template-copy catalogs | Accepted |
 
 ## By topic
 
@@ -44,6 +45,7 @@ the top of the ADR; a replaced decision is marked *Superseded*.
 - **Local data, denormalization and features:** 0014, 0015, 0016
 - **Public API commitments:** 0007
 - **Process:** 0005, 0021
+- **Testing:** 0022
 
 Specs for shipped work are archived in
 [`docs/specs/archive/`](../specs/archive/README.md); each ADR's History
