@@ -683,10 +683,13 @@ Each step is its own PR, and the suite stays green between steps.
    goldens retired, no statement coverage lost (28 restored by hand after a
    line-mapped diff). Deferred: reorganising `test_lookup_provenance_unit`
    into one parametrised read-mode matrix; moving
-   `test_bag_loader_path_builder_refresh` upstream to deriva-py. Still to
-   do: `feature`, `model`, `core`, `schema`, `catalog`, `experiment`,
-   `asset`, `cli`, `config`, `local_db`, `tools`, top level, and the
-   schema regeneration.
+   `test_bag_loader_path_builder_refresh` upstream to deriva-py.
+   `feature` is done: 4.8 → 1.1 min, 41 integration + 42 unit tests; the
+   only statements lost are the retired `DerivaML.add_features` shim's
+   (its "retired API" test went with the no-shims rule; removing the shim
+   itself is a separate product change). Still to do: `model`, `core`,
+   `schema`, `catalog`, `experiment`, `asset`, `cli`, `config`,
+   `local_db`, `tools`, top level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

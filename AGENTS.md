@@ -32,7 +32,7 @@ the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
 so a `DERIVA_HOST` exported for eye-ai can never be hit.
 
-**Running long test suites**: The integration tier takes about 38 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
+**Running long test suites**: The integration tier takes about 34 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
 1. **Run test subsets incrementally** rather than the full suite at once:
    ```bash
    # Unit tier + doctests (no catalog needed, ~1 minute)
@@ -44,7 +44,7 @@ so a `DERIVA_HOST` exported for eye-ai can never be hit.
    # Execution tests (needs a local server, ~5 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/integration/execution -q
 
-   # Remaining integration tests (~20 minutes)
+   # Remaining integration tests (~16 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/integration/dataset --ignore=tests/integration/execution -q
    ```
    An interrupted run leaves its catalogs and template databases behind; the next run's session start purges them.
