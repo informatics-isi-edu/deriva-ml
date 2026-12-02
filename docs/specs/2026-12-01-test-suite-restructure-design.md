@@ -674,6 +674,13 @@ Each step is its own PR, and the suite stays green between steps.
    into asserts. Regenerate `tests/helpers/schemas/demo-catalog-schema.json` from the
    `demo` template (it predates Observation, ClinicalRecord and the feature
    tables) so schema-only tests can run offline.
+   *Progress:* `dataset` is done (one PR per area from here on): 43.6 →
+   11.3 min live, 298 integration + 300 unit tests, no statement coverage lost
+   (one line restored by hand), 346 newly reached. Interrupted sessions'
+   leftovers are now purged by PID at the next session start. Still to do:
+   `execution`, `feature`, `model`, `core`, `schema`, `catalog`,
+   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top level,
+   and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

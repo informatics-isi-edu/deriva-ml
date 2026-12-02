@@ -35,8 +35,9 @@ def test_reachability_matches_server_union(demo_catalog_ro):
 
     version = nested.current_version
 
-    # Client-side engine result.
-    est = nested.estimate_bag_size(version)
+    # Client-side engine result. The version goes in as a string, which
+    # estimate_bag_size parses (no other test passes the string form).
+    est = nested.estimate_bag_size(str(version))
     client_counts = {t: d["row_count"] for t, d in est["tables"].items()}
 
     # Server-union reference via aggregate_queries (the oracle): for each
