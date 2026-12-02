@@ -37,12 +37,11 @@ bound values onto. It is the minimum edge that advances the walked pin
 in a round *after* the dataset was first scanned, which is the precise
 precondition the rescan branch exists for.
 
-Gated on ``DERIVA_HOST`` like the other live tests in this directory.
+The scenario is built and walked once per module on a private catalog; the
+five tests only read the resulting closure.
 """
 
 from __future__ import annotations
-
-import os
 
 import pytest
 
@@ -51,11 +50,6 @@ from deriva_ml.core.definitions import BuiltinTypes, ColumnDefinition
 from deriva_ml.dataset.aux_classes import DatasetSpec, DatasetVersion, VersionPart
 from deriva_ml.execution.execution_configuration import ExecutionConfiguration
 from deriva_ml.execution.provenance import ArcKind, ProvenanceClosure
-
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("DERIVA_HOST"),
-    reason="lookup_provenance live rescan test requires DERIVA_HOST",
-)
 
 
 def _binding_arcs(closure: ProvenanceClosure, dataset_rid: str) -> list:
@@ -77,11 +71,12 @@ def _binding_arcs(closure: ProvenanceClosure, dataset_rid: str) -> list:
     ]
 
 
-@pytest.fixture
-def rescan_scenario(test_ml, monkeypatch):
+@pytest.fixture(scope="module")
+def rescan_scenario(ground_states, tmp_path_factory, request):
     """Build the live pin-advance scenario and walk it, counting binding scans.
 
-    Constructs D/E1/E2/R as documented in the module docstring, instruments
+    Built once per module on a private ``empty`` catalog. Constructs D/E1/E2/R
+    as documented in the module docstring, instruments
     ``_find_feature_producers_impl`` so the test can observe how many times
     (and at which versions) D was scanned, then returns everything the
     assertions need.
@@ -90,13 +85,37 @@ def rescan_scenario(test_ml, monkeypatch):
     repo's opaque-RID rule.
 
     Args:
-        test_ml: Function-scoped DerivaML instance on a real catalog.
-        monkeypatch: Used to wrap the binding-scan seam with a counter.
+        ground_states: Session ground-state manager.
+        tmp_path_factory: Pytest temp-dir factory.
+        request: Pytest request, for the module name in the failure message.
 
     Yields:
-        A dict with the closure, the scan log, and the scenario RIDs.
+        A dict with the closure, the scan log, and the scenario RIDs; the
+        catalog is deleted at module teardown, and the module fails if a test
+        wrote to it.
     """
-    ml = test_ml
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("rescan-live"))
+    try:
+        evidence = _build_and_walk(lease)
+        before = lease.snaptime()
+        yield evidence
+        after = lease.snaptime()
+    finally:
+        ground_states.release(lease)
+    if after != before:
+        pytest.fail(f"{request.module.__name__} modified its shared catalog (snaptime {before} -> {after})")
+
+
+def _build_and_walk(lease):
+    """Build the D/E1/E2/R scenario on ``lease`` and walk it, counting binding scans.
+
+    Args:
+        lease: A private ``empty`` catalog lease.
+
+    Returns:
+        The evidence dict described on :func:`rescan_scenario`.
+    """
+    ml = lease.ml
 
     # --- Vocabulary + feature setup -------------------------------------
     ml.add_term(vc.dataset_type, "RescanLive", description="Rescan live-proof dataset")
@@ -214,11 +233,11 @@ def rescan_scenario(test_ml, monkeypatch):
         scan_log.append((ds_rid, str(version) if version is not None else None))
         return original(self, ds_rid, version)
 
-    monkeypatch.setattr(type(ml), "_find_feature_producers_impl", counting_impl)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(type(ml), "_find_feature_producers_impl", counting_impl)
+        closure = ml.lookup_provenance(root_rid)
 
-    closure = ml.lookup_provenance(root_rid)
-
-    yield {
+    return {
         "closure": closure,
         "scan_log": scan_log,
         "dataset_rid": dataset_rid,

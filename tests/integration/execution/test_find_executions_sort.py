@@ -1,7 +1,9 @@
 """Integration tests for ``find_executions(sort=...)``.
 
-Catalog-required. Validates the three sort modes (None / True / callable)
-and asserts the row order returned in each mode.
+Validates the sort modes (None / True / callable / invalid). Newest-first is
+asserted on the catalog's ``RCT`` (row creation time), never on RID order. The
+three executions are built once per module on a private catalog; every test
+only reads it.
 """
 
 from __future__ import annotations
@@ -12,38 +14,55 @@ from deriva_ml import MLVocab as vc
 from deriva_ml.execution.execution_configuration import ExecutionConfiguration
 
 
-@pytest.fixture
-def catalog_with_executions(test_ml):
-    """Create at least 3 executions on a fresh test catalog.
-
-    Each is a no-op execution against a single workflow; the important
-    property is that they have distinct RIDs and RCTs spaced far enough
-    apart for sort tests to be meaningful (rows are inserted sequentially,
-    giving them distinct RCTs).
+def _rcts(ml) -> dict[str, str]:
+    """Map every Execution RID to its ``RCT``.
 
     Args:
-        test_ml: Clean DerivaML instance with empty catalog.
+        ml: DerivaML instance.
+
+    Returns:
+        ``{execution_rid: RCT}`` read from the catalog.
+    """
+    rows = ml.pathBuilder().schemas["deriva-ml"].tables["Execution"].entities().fetch()
+    return {row["RID"]: row["RCT"] for row in rows}
+
+
+@pytest.fixture(scope="module")
+def catalog_with_executions(ground_states, tmp_path_factory, request):
+    """Create 3 executions once on a private ``empty`` catalog.
+
+    Each is a no-op execution against a single workflow, inserted sequentially
+    so their RCTs are distinct.
+
+    Args:
+        ground_states: Session ground-state manager.
+        tmp_path_factory: Pytest temp-dir factory.
+        request: Pytest request, for the module name in the failure message.
 
     Yields:
-        DerivaML instance with 3 executions created.
+        The DerivaML instance; the catalog is deleted at module teardown, and
+        the module fails if a test wrote to it.
     """
-    # Add vocabulary term required by create_workflow
-    test_ml.add_term(vc.workflow_type, "Sort Test Workflow", description="Workflow type for sort tests")
-
-    workflow = test_ml.create_workflow(
-        name="sort_test",
-        workflow_type="Sort Test Workflow",
-        description="Workflow for find_executions sort tests",
-    )
-
-    for i in range(3):
-        cfg = ExecutionConfiguration(
-            workflow=workflow,
-            description=f"sort-test-execution-{i}",
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("sort-executions"))
+    try:
+        ml = lease.ml
+        ml.add_term(vc.workflow_type, "Sort Test Workflow", description="Workflow type for sort tests")
+        workflow = ml.create_workflow(
+            name="sort_test",
+            workflow_type="Sort Test Workflow",
+            description="Workflow for find_executions sort tests",
         )
-        test_ml.create_execution(cfg, dry_run=False)
-
-    return test_ml
+        for i in range(3):
+            ml.create_execution(
+                ExecutionConfiguration(workflow=workflow, description=f"sort-test-execution-{i}"), dry_run=False
+            )
+        before = lease.snaptime()
+        yield ml
+        after = lease.snaptime()
+    finally:
+        ground_states.release(lease)
+    if after != before:
+        pytest.fail(f"{request.module.__name__} modified its shared catalog (snaptime {before} -> {after})")
 
 
 @pytest.mark.integration
@@ -61,28 +80,28 @@ def test_find_executions_sort_none_uses_backend_order(catalog_with_executions):
 
 @pytest.mark.integration
 def test_find_executions_sort_true_returns_newest_first(catalog_with_executions):
-    """sort=True yields records ordered by RCT descending.
-
-    RIDs are server-assigned sequentially, so RID lexicographic order
-    correlates with insertion order. Newest-first means descending RID.
-    """
+    """sort=True yields records ordered by RCT descending."""
     ml = catalog_with_executions
+    rcts = _rcts(ml)
     records = list(ml.find_executions(sort=True))
-    rids = [r.execution_rid for r in records]
-    assert rids == sorted(rids, reverse=True), f"records should be newest-first (descending RID); got rids={rids}"
+    assert len(records) >= 3
+    observed = [rcts[r.execution_rid] for r in records]
+    assert observed == sorted(observed, reverse=True), f"records should be newest-first by RCT; got {observed}"
 
 
 @pytest.mark.integration
 def test_find_executions_sort_callable_applies_user_keys(catalog_with_executions):
     """A user-supplied sort callable receives the path and returns sort keys."""
     ml = catalog_with_executions
+    rcts = _rcts(ml)
 
-    def by_rid_asc(path):
-        return path.RID  # ascending RID
+    def by_rct_asc(path):
+        return path.RCT  # ascending RCT
 
-    records = list(ml.find_executions(sort=by_rid_asc))
-    rids = [r.execution_rid for r in records]
-    assert rids == sorted(rids), f"records should be RID-ascending; got {rids}"
+    records = list(ml.find_executions(sort=by_rct_asc))
+    assert len(records) >= 3
+    observed = [rcts[r.execution_rid] for r in records]
+    assert observed == sorted(observed), f"records should be RCT-ascending; got {observed}"
 
 
 @pytest.mark.integration

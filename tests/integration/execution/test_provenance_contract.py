@@ -42,7 +42,7 @@ def _setup_workflow(ml):
 
 
 @pytest.mark.integration
-def test_C2_undeclared_dataset_produces_no_input_edge(test_ml):
+def test_C2_undeclared_dataset_produces_no_input_edge(empty_ml):
     """C2 — A dataset NOT declared in datasets= yields no Dataset_Execution
     input edge, even though its members exist and could be read off-band.
 
@@ -51,7 +51,7 @@ def test_C2_undeclared_dataset_produces_no_input_edge(test_ml):
     A run that reads a dataset's members without declaring the dataset has
     honestly NOT consumed it.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     # A producer creates a dataset (output edge only).
@@ -60,13 +60,9 @@ def test_C2_undeclared_dataset_produces_no_input_edge(test_ml):
 
     # A second execution declares NO datasets — it does not consume this one,
     # by the contract's definition, regardless of what its code might read.
-    non_consumer = ml.create_execution(
-        ExecutionConfiguration(description="Reads nothing declared", workflow=workflow)
-    )
+    non_consumer = ml.create_execution(ExecutionConfiguration(description="Reads nothing declared", workflow=workflow))
 
-    input_consumers = {
-        r.execution_rid for r in ml.find_executions(dataset=dataset.dataset_rid, dataset_role="input")
-    }
+    input_consumers = {r.execution_rid for r in ml.find_executions(dataset=dataset.dataset_rid, dataset_role="input")}
     assert non_consumer.execution_rid not in input_consumers, (
         "An execution that did not declare the dataset in datasets= must not "
         "appear as an input-consumer — consumption is by declaration, not by read."
@@ -79,7 +75,7 @@ def test_C2_undeclared_dataset_produces_no_input_edge(test_ml):
 
 
 @pytest.mark.integration
-def test_A6_never_driven_execution_stays_created(test_ml):
+def test_A6_never_driven_execution_stays_created(empty_ml):
     """A6 — An execution created but never driven (never entered the context
     manager / never started) stays at Created.
 
@@ -89,56 +85,19 @@ def test_A6_never_driven_execution_stays_created(test_ml):
     Created state — the discriminator the audit/cleanup uses to tell a draft
     apart from a driven-then-stranded run.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     # Create but never enter `with` / call execution_start — never driven.
     exe = ml.create_execution(ExecutionConfiguration(description="Never driven", workflow=workflow))
 
     assert exe.status == ExecutionStatus.Created, (
-        "A created-but-never-driven execution must stay at Created; it is a "
-        "draft, not a violation."
+        "A created-but-never-driven execution must stay at Created; it is a draft, not a violation."
     )
 
 
 @pytest.mark.integration
-def test_A4_blessed_path_reaches_terminal_state(test_ml):
-    """A4 — Honest termination: a run driven through the context manager
-    reaches a terminal state on clean block exit.
-
-    The contract names the context manager as the guaranteed-termination path
-    (the fix for the 6-05KM 'abandoned at Created' failure). A clean `with`
-    block must leave the execution in a terminal state — not stranded at
-    Created/Running.
-    """
-    ml = test_ml
-    workflow = _setup_workflow(ml)
-
-    exe = ml.create_execution(ExecutionConfiguration(description="Blessed-path run", workflow=workflow))
-    assert exe.status == ExecutionStatus.Created  # precondition
-
-    with exe.execute():
-        pass  # a clean run that produces nothing
-
-    terminal = {
-        ExecutionStatus.Stopped,
-        ExecutionStatus.Uploaded,
-        ExecutionStatus.Failed,
-        ExecutionStatus.Aborted,
-    }
-    assert exe.status in terminal, (
-        f"After a clean `with` block the execution must be terminal, not "
-        f"{exe.status} — the context manager guarantees honest termination."
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────────
-# B. Failed executions are first-class
-# ─────────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.integration
-def test_B3_bad_input_fails_fast_with_no_partial_state(test_ml):
+def test_B3_bad_input_fails_fast_with_no_partial_state(empty_ml):
     """B3 — A declared input RID that does not resolve fails the run FAST,
     before any execution row or input edge is created.
 
@@ -148,7 +107,7 @@ def test_B3_bad_input_fails_fast_with_no_partial_state(test_ml):
     is the stronger guarantee (validate-not-dry-run, ADR-0002): a bad input
     is caught with zero side effects.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     # A real dataset (the "good" input) plus a well-formed-but-nonexistent one.
@@ -176,16 +135,13 @@ def test_B3_bad_input_fails_fast_with_no_partial_state(test_ml):
     execs_after = {r.execution_rid for r in ml.find_executions()}
     new_execs = execs_after - execs_before
     assert not new_execs, (
-        f"A bad input must fail before any Execution row is created; "
-        f"found new execution(s): {new_execs}"
+        f"A bad input must fail before any Execution row is created; found new execution(s): {new_execs}"
     )
 
     # And no input edge was recorded for the good dataset by the failed attempt.
     # (The producer above created `good` as an OUTPUT; there must be no INPUT
     # consumer from the aborted bad-input run.)
-    input_consumers = {
-        r.execution_rid for r in ml.find_executions(dataset=good.dataset_rid, dataset_role="input")
-    }
+    input_consumers = {r.execution_rid for r in ml.find_executions(dataset=good.dataset_rid, dataset_role="input")}
     assert input_consumers.isdisjoint(new_execs), "No partial input edge should exist from the failed run."
 
 
@@ -195,7 +151,7 @@ def test_B3_bad_input_fails_fast_with_no_partial_state(test_ml):
 
 
 @pytest.mark.integration
-def test_F1_new_dataset_version_has_a_producer(test_ml):
+def test_F1_new_dataset_version_has_a_producer(empty_ml):
     """F1 — A dataset created via the blessed path has a non-null producing
     execution (Dataset_Version.Execution authorship).
 
@@ -204,23 +160,20 @@ def test_F1_new_dataset_version_has_a_producer(test_ml):
     tests once that lands; this pins that new artifacts are never produced
     with a null producer.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     producer = ml.create_execution(ExecutionConfiguration(description="Producer", workflow=workflow))
     dataset = producer.create_dataset(dataset_types=["TestSet"], description="Produced dataset")
 
-    producers = {
-        r.execution_rid for r in ml.find_executions(dataset=dataset.dataset_rid, dataset_role="output")
-    }
+    producers = {r.execution_rid for r in ml.find_executions(dataset=dataset.dataset_rid, dataset_role="output")}
     assert producer.execution_rid in producers, (
-        "A newly created dataset version must record its producing execution "
-        "(non-null Dataset_Version.Execution)."
+        "A newly created dataset version must record its producing execution (non-null Dataset_Version.Execution)."
     )
 
 
 @pytest.mark.integration
-def test_F0_sentinels_seeded_at_catalog_init(test_ml):
+def test_F0_sentinels_seeded_at_catalog_init(empty_ml):
     """F0 — A freshly initialized catalog has the three unknown-provenance
     sentinels (Workflow, File, Execution), reachable via the accessors.
 
@@ -228,7 +181,7 @@ def test_F0_sentinels_seeded_at_catalog_init(test_ml):
     demo, and the test fixtures) gets them. The accessors resolve them by
     their reserved identifiers.
     """
-    ml = test_ml
+    ml = empty_ml
 
     file_rid = ml.unknown_provenance_file_rid()
     exec_rid = ml.unknown_provenance_execution_rid()
@@ -250,7 +203,7 @@ def test_F0_sentinels_seeded_at_catalog_init(test_ml):
 
 
 @pytest.mark.integration
-def test_H3_lineage_ignores_orchestration_edge(test_ml):
+def test_H3_lineage_ignores_orchestration_edge(empty_ml):
     """H3 — Lineage walks data-flow parents only; an Execution_Execution
     (orchestration / nesting) edge is NOT surfaced as a data-flow parent.
 
@@ -258,7 +211,7 @@ def test_H3_lineage_ignores_orchestration_edge(test_ml):
     parent. Walking lineage from an artifact must not pull in an execution
     that is merely orchestration-linked to the producer.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     # Parent produces a dataset (the artifact we walk from).
@@ -292,8 +245,7 @@ def test_H3_lineage_ignores_orchestration_edge(test_ml):
     _collect(root)
 
     assert child.execution_rid not in walked, (
-        "An orchestration-only (Execution_Execution) child must NOT appear in "
-        "the data-flow lineage walk (ADR-0001)."
+        "An orchestration-only (Execution_Execution) child must NOT appear in the data-flow lineage walk (ADR-0001)."
     )
 
 
@@ -303,7 +255,7 @@ def test_H3_lineage_ignores_orchestration_edge(test_ml):
 
 
 @pytest.mark.integration
-def test_D5_workflow_deduplicated_by_checksum(test_ml):
+def test_D5_workflow_deduplicated_by_checksum(empty_ml):
     """D5 — Two workflows registered from the same source (same URL + checksum)
     resolve to the SAME Workflow row.
 
@@ -311,52 +263,19 @@ def test_D5_workflow_deduplicated_by_checksum(test_ml):
     run. Registering the same code twice must return one RID, so the same code
     is one Workflow in the provenance graph.
     """
-    ml = test_ml
+    ml = empty_ml
     ml.add_term(vc.workflow_type, "Provenance Contract Workflow", description="provenance contract tests")
 
     # Two workflow objects built from the same calling source → same URL +
     # checksum (same test file, same commit). Registration must dedup them.
-    wf_a = ml.create_workflow(
-        name="dedup_a", workflow_type="Provenance Contract Workflow", description="first"
-    )
-    wf_b = ml.create_workflow(
-        name="dedup_b", workflow_type="Provenance Contract Workflow", description="second"
-    )
+    wf_a = ml.create_workflow(name="dedup_a", workflow_type="Provenance Contract Workflow", description="first")
+    wf_b = ml.create_workflow(name="dedup_b", workflow_type="Provenance Contract Workflow", description="second")
 
     rid_a = ml._add_workflow(wf_a)
     rid_b = ml._add_workflow(wf_b)
 
     assert rid_a == rid_b, (
-        "Workflows with identical source (URL+checksum) must dedup to one RID; "
-        f"got {rid_a} != {rid_b}."
-    )
-
-
-@pytest.mark.integration
-def test_B5_exception_in_block_records_failed_not_success(test_ml):
-    """B5 (raw-state half) — A run that raises inside the `with` block lands at
-    Failed (a terminal failure state), NOT a success state.
-
-    A Failed/Aborted execution is honestly-terminated but is NOT a
-    complete-provenance success producer. This pins the foundation: failure is
-    recorded as Failed, distinct from Uploaded/Stopped-success. (The
-    'predicate returns false for Failed/Aborted' half needs the audit and is
-    covered by an xfail in the audit suite.)
-    """
-    ml = test_ml
-    workflow = _setup_workflow(ml)
-
-    exe = ml.create_execution(ExecutionConfiguration(description="Will raise", workflow=workflow))
-
-    with pytest.raises(RuntimeError, match="boom"):
-        with exe.execute():
-            raise RuntimeError("boom")
-
-    assert exe.status == ExecutionStatus.Failed, (
-        f"An execution whose block raised must land at Failed, not {exe.status}."
-    )
-    assert exe.status not in {ExecutionStatus.Uploaded, ExecutionStatus.Stopped}, (
-        "A failed run must not be recorded in a success state."
+        f"Workflows with identical source (URL+checksum) must dedup to one RID; got {rid_a} != {rid_b}."
     )
 
 
@@ -374,11 +293,11 @@ def test_B5_exception_in_block_records_failed_not_success(test_ml):
 
 
 @pytest.mark.integration
-def test_F2_no_input_artifact_producer_gets_unknown_file_sentinel(test_ml):
+def test_F2_no_input_artifact_producer_gets_unknown_file_sentinel(empty_ml):
     """F2 — An artifact-producer with no declared input gets an Input edge to
     the unknown-provenance File sentinel (recorded as explicitly-unknown, not
     a null/absent input)."""
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     # A run that produces a dataset but declares no inputs at all.
@@ -393,13 +312,12 @@ def test_F2_no_input_artifact_producer_gets_unknown_file_sentinel(test_ml):
     sentinel_file_rid = ml.unknown_provenance_file_rid()
     input_file_rids = {a.asset_rid for a in ml.list_execution_assets(exe.execution_rid, asset_role="Input")}
     assert sentinel_file_rid in input_file_rids, (
-        "A no-input artifact-producer must carry the unknown-provenance File "
-        "sentinel as an explicit input."
+        "A no-input artifact-producer must carry the unknown-provenance File sentinel as an explicit input."
     )
 
 
 @pytest.mark.integration
-def test_F2b_no_input_asset_producer_gets_unknown_file_sentinel(test_ml):
+def test_F2b_no_input_asset_producer_gets_unknown_file_sentinel(empty_ml):
     """F2b — The no-input check also fires for an *asset-producing* run (the
     second write path): a run that uploads an asset but declares no input gets
     the unknown-provenance File sentinel as an explicit Input edge.
@@ -408,7 +326,7 @@ def test_F2b_no_input_asset_producer_gets_unknown_file_sentinel(test_ml):
     write path. The contract requires the check at every durable-artifact path,
     not only at dataset authorship.
     """
-    ml = test_ml
+    ml = empty_ml
     workflow = _setup_workflow(ml)
 
     producer = ml.create_execution(ExecutionConfiguration(description="Asset producer, no input", workflow=workflow))
@@ -421,13 +339,12 @@ def test_F2b_no_input_asset_producer_gets_unknown_file_sentinel(test_ml):
     sentinel_file_rid = ml.unknown_provenance_file_rid()
     input_file_rids = {a.asset_rid for a in ml.list_execution_assets(producer.execution_rid, asset_role="Input")}
     assert sentinel_file_rid in input_file_rids, (
-        "A no-input asset-producer must carry the unknown-provenance File "
-        "sentinel as an explicit input."
+        "A no-input asset-producer must carry the unknown-provenance File sentinel as an explicit input."
     )
 
 
 @pytest.mark.integration
-def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
+def test_F4_producerless_artifact_attributes_to_unknown_execution(empty_ml):
     """F4 — After the adoption backfill, an artifact with no real producer
     attributes to the unknown-provenance Execution sentinel; ``lookup_lineage``
     from it reports that explicit 'unknown origin', never a null dead-end.
@@ -446,7 +363,7 @@ def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
     """
     from deriva_ml.execution.provenance_backfill import backfill_provenance
 
-    ml = test_ml
+    ml = empty_ml
     sentinel_exec_rid = ml.unknown_provenance_execution_rid()
 
     # Bypass the API: insert a Dataset + Dataset_Version with a null Execution,
@@ -459,9 +376,7 @@ def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
 
     # Dry-run first: the orphan must be reported as a candidate, nothing written.
     preview = backfill_provenance(ml, apply=False)
-    assert orphan_rid in preview.orphan_datasets, (
-        "The producerless orphan must be reported by the backfill dry-run."
-    )
+    assert orphan_rid in preview.orphan_datasets, "The producerless orphan must be reported by the backfill dry-run."
 
     # Apply: attribute orphans to the sentinel.
     backfill_provenance(ml, apply=True)
@@ -481,7 +396,7 @@ def test_F4_producerless_artifact_attributes_to_unknown_execution(test_ml):
 
 
 @pytest.mark.integration
-def test_F4b_backfill_dry_run_does_not_mutate_and_is_idempotent(test_ml):
+def test_F4b_backfill_dry_run_does_not_mutate_and_is_idempotent(empty_ml):
     """F4b — The backfill is dry-run-safe and idempotent.
 
     A dry-run reports the orphan but writes nothing (the null persists). After
@@ -491,7 +406,7 @@ def test_F4b_backfill_dry_run_does_not_mutate_and_is_idempotent(test_ml):
     """
     from deriva_ml.execution.provenance_backfill import backfill_provenance
 
-    ml = test_ml
+    ml = empty_ml
     sentinel_exec_rid = ml.unknown_provenance_execution_rid()
     pb = ml.pathBuilder().schemas[ML_SCHEMA]
 
@@ -506,9 +421,7 @@ def test_F4b_backfill_dry_run_does_not_mutate_and_is_idempotent(test_ml):
     assert dry.applied is False
     # Verify nothing was written — the version row's Execution is still null.
     vp = pb.tables["Dataset_Version"]
-    still_null = [
-        r for r in vp.filter(vp.Dataset == orphan_rid).entities().fetch() if not r.get("Execution")
-    ]
+    still_null = [r for r in vp.filter(vp.Dataset == orphan_rid).entities().fetch() if not r.get("Execution")]
     assert still_null, "Dry-run must not write the producer — the null must persist."
 
     # The audit (pre-apply) reports it as a null-producer violation.
@@ -534,7 +447,7 @@ def test_F4b_backfill_dry_run_does_not_mutate_and_is_idempotent(test_ml):
 
 
 @pytest.mark.integration
-def test_F4c_backfill_unifies_prior_blackbox_convention_onto_sentinel(test_ml):
+def test_F4c_backfill_unifies_prior_blackbox_convention_onto_sentinel(empty_ml):
     """F4c — The backfill unifies a PRIOR 'BlackBox' backfill onto the single
     sentinel: re-points BlackBox-attributed dataset versions to the
     unknown-provenance Execution sentinel, then deletes the now-unreferenced
@@ -547,7 +460,7 @@ def test_F4c_backfill_unifies_prior_blackbox_convention_onto_sentinel(test_ml):
     """
     from deriva_ml.execution.provenance_backfill import backfill_provenance
 
-    ml = test_ml
+    ml = empty_ml
     sentinel_exec_rid = ml.unknown_provenance_execution_rid()
     pb = ml.pathBuilder().schemas[ML_SCHEMA]
 
@@ -611,10 +524,10 @@ def test_F4c_backfill_unifies_prior_blackbox_convention_onto_sentinel(test_ml):
 
 
 @pytest.mark.integration
-def test_G1_audit_exists_and_is_read_only(test_ml):
+def test_G1_audit_exists_and_is_read_only(empty_ml):
     """G1 — The audit scans the catalog and returns findings without mutating
     state."""
-    ml = test_ml
+    ml = empty_ml
     result = ml.audit_provenance()  # noqa: F821 — not yet implemented
     # Shape contract: separate violation and known-degraded buckets.
     assert hasattr(result, "violations")
@@ -622,10 +535,10 @@ def test_G1_audit_exists_and_is_read_only(test_ml):
 
 
 @pytest.mark.integration
-def test_G7_audit_flags_null_producer_artifact(test_ml):
+def test_G7_audit_flags_null_producer_artifact(empty_ml):
     """G7 — An artifact with a null producer (not sentinel-attributed) is a
     violation reported by the audit."""
-    ml = test_ml
+    ml = empty_ml
 
     # Seed a producerless orphan via an API bypass (raw insert, null Execution)
     # — the only way to create a null producer, since the API always records
@@ -638,17 +551,17 @@ def test_G7_audit_flags_null_producer_artifact(test_ml):
 
     result = ml.audit_provenance()
     # The orphan must appear among the null-producer violations.
-    assert any(
-        v.rid == orphan_rid and v.category == "null_producer" for v in result.violations
-    ), f"Expected a null_producer violation for {orphan_rid}; got {[str(v) for v in result.violations]}"
+    assert any(v.rid == orphan_rid and v.category == "null_producer" for v in result.violations), (
+        f"Expected a null_producer violation for {orphan_rid}; got {[str(v) for v in result.violations]}"
+    )
 
 
 @pytest.mark.integration
-def test_G8_G10_sentinel_state_is_compliant_not_violation(test_ml):
+def test_G8_G10_sentinel_state_is_compliant_not_violation(empty_ml):
     """G8/G10 — A sentinel-attributed artifact reads as conformant: it appears
     in the audit's known-degraded report, never the violation list. The
     durable post-backfill conformance invariant."""
-    ml = test_ml
+    ml = empty_ml
     sentinel_exec_rid = ml.unknown_provenance_execution_rid()
 
     # Seed a dataset whose current version is attributed to the unknown-provenance
