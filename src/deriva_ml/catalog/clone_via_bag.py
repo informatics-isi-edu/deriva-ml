@@ -73,7 +73,12 @@ from deriva_ml.catalog.provenance import (
     CloneDetails,
     set_catalog_provenance,
 )
-from deriva_ml.core.constants import INTENTIONAL_FK_CYCLES, PROVENANCE_TERMINAL_TABLES
+from deriva_ml.core.constants import (
+    INTENTIONAL_FK_CYCLES,
+    ML_SCHEMA,
+    PROVENANCE_TERMINAL_TABLES,
+)
+from deriva_ml.core.enums import MLTable
 from deriva_ml.core.logging_config import get_logger
 from deriva_ml.core.validation import VALIDATION_CONFIG
 
@@ -88,6 +93,85 @@ logger = get_logger(__name__)
 # Module-level alias so tests can assert clone_via_bag and bag_builder
 # share one terminal set (core/constants.py:PROVENANCE_TERMINAL_TABLES).
 _DEFAULT_TERMINAL_TABLES: set[tuple[str, str]] = set(PROVENANCE_TERMINAL_TABLES)
+
+# deriva-ml:File is the by-reference asset table (created with
+# ``use_hatrac=False``): its URLs point at data the catalog does not host —
+# ``tag:`` URIs for files registered by ``add_files``, the reserved ``tag:``
+# URI of the unknown-provenance sentinel, or external links. A clone carries
+# these rows as references and never fetches their bytes (see
+# _drop_file_fetches). On load, rows are matched by their unique URL rather
+# than inserted by RID: every deriva-ml destination already holds its own
+# sentinel File (same reserved URL, its own RID), so a slice that carries
+# the source's sentinel would otherwise fail with a 409. Matching maps it
+# onto the destination's sentinel and rewrites the FKs that point at it.
+_FILE_MATCH_BY_URL: dict[tuple[str, str], list[str]] = {(ML_SCHEMA, MLTable.file.value): ["URL"]}
+
+
+def _drop_file_fetches(spec: dict[str, Any]) -> dict[str, Any]:
+    """Remove the export spec's ``fetch`` processors on ``deriva-ml:File``.
+
+    ``deriva-ml:File`` holds references, not hosted bytes (see
+    ``_FILE_MATCH_BY_URL``). The export engine's ``fetch`` processor
+    treats every asset row as a fetchable object: it HEADs a URL with
+    no length or hash, and writes the rest to ``fetch.txt``, where
+    ``bdb.materialize`` tries to download them. Neither works for a
+    ``tag:`` URI, so a ``File`` row in reach failed the whole clone.
+    The ``csv`` processors stay, so ``File`` rows are still carried
+    with their URLs intact. Nothing is lost: the loader uploads only
+    Hatrac URLs, and ``localize_assets`` skips everything else.
+
+    Args:
+        spec: Export spec from ``CatalogBagBuilder._build_export_spec``.
+
+    Returns:
+        A spec whose ``query_processors`` omit the ``deriva-ml:File``
+        fetches. The other keys are shared with ``spec``.
+
+    Example:
+        >>> spec = {"catalog": {"query_processors": [
+        ...     {"processor": "csv", "processor_params": {"query_path": "/entity/deriva-ml:File"}},
+        ...     {"processor": "fetch", "processor_params": {"query_path": "/attribute/deriva-ml:File/url:=URL"}},
+        ... ]}}
+        >>> [p["processor"] for p in _drop_file_fetches(spec)["catalog"]["query_processors"]]
+        ['csv']
+    """
+    file_query_prefix = f"/attribute/{ML_SCHEMA}:{MLTable.file.value}/"
+    processors = [
+        p
+        for p in spec["catalog"]["query_processors"]
+        if not (p["processor"] == "fetch" and p["processor_params"]["query_path"].startswith(file_query_prefix))
+    ]
+    return {**spec, "catalog": {**spec["catalog"], "query_processors": processors}}
+
+
+class _CloneBagBuilder(CatalogBagBuilder):
+    """``CatalogBagBuilder`` whose export spec never fetches ``deriva-ml:File`` bytes.
+
+    See :func:`_drop_file_fetches`. Overriding the spec builder (not
+    ``_run_export``) means :meth:`get_export_spec` returns the filtered
+    spec too.
+
+    Example:
+        Used by :func:`clone_via_bag`; construct it like
+        ``CatalogBagBuilder``::
+
+            >>> builder = _CloneBagBuilder(  # doctest: +SKIP
+            ...     catalog=source_catalog,
+            ...     anchors=anchors,
+            ...     output_dir=output_dir,
+            ...     policy=policy,
+            ... )
+            >>> bag_path = builder.build()  # doctest: +SKIP
+    """
+
+    def _build_export_spec(self) -> dict[str, Any]:
+        """Build the upstream export spec without the ``deriva-ml:File`` fetches.
+
+        Returns:
+            The export spec, minus every ``fetch`` processor on
+            ``deriva-ml:File``.
+        """
+        return _drop_file_fetches(super()._build_export_spec())
 
 
 def _materialize_bag_dir(bag_path: Path) -> Path:
@@ -382,6 +466,8 @@ def clone_via_bag(
             # known Dataset ↔ Dataset_Version cycle. See
             # core/constants.py:INTENTIONAL_FK_CYCLES.
             intentional_cycles=set(INTENTIONAL_FK_CYCLES),
+            # Match File rows by their unique URL. See _FILE_MATCH_BY_URL.
+            match_by_columns=dict(_FILE_MATCH_BY_URL),
         )
     else:
         # Merge deriva-ml clone-required settings into the caller's
@@ -393,7 +479,9 @@ def clone_via_bag(
         # explicitly set vocab_export=REFERENCED_ONLY or supplied
         # their own terminal_tables or chose a different
         # dangling-FK strategy keeps their choice — the merge only
-        # fills in defaults that weren't customized.
+        # fills in defaults that weren't customized. match_by_columns
+        # merges per table: the File-by-URL entry is added unless the
+        # caller supplied a File entry of their own.
         #
         # We use ``model_fields_set`` (the set of field names the
         # caller actually passed at construction) instead of
@@ -416,6 +504,10 @@ def clone_via_bag(
             # known Dataset ↔ Dataset_Version cycle. See
             # core/constants.py:INTENTIONAL_FK_CYCLES.
             merge_kwargs["intentional_cycles"] = set(INTENTIONAL_FK_CYCLES)
+        if not _FILE_MATCH_BY_URL.keys() <= policy.match_by_columns.keys():
+            # Per-table merge: the caller's entries for other tables are
+            # kept, and an explicit File entry of their own wins.
+            merge_kwargs["match_by_columns"] = {**_FILE_MATCH_BY_URL, **policy.match_by_columns}
         if merge_kwargs:
             policy = policy.model_copy(update=merge_kwargs)
 
@@ -438,8 +530,9 @@ def clone_via_bag(
 
     # Build the bag. CatalogBagBuilder drives deriva-py's export
     # engine, which already handles paged ERMrest queries, MD5
-    # manifest generation, and BDBag finalization.
-    builder = CatalogBagBuilder(
+    # manifest generation, and BDBag finalization. The subclass keeps
+    # deriva-ml:File (by-reference rows, no hosted bytes) out of fetch.txt.
+    builder = _CloneBagBuilder(
         catalog=source_catalog,
         anchors=anchors,
         output_dir=output_dir,

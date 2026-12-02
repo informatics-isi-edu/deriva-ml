@@ -206,6 +206,12 @@ New code calls `clone_via_bag` directly; `create_ml_workspace` is a legacy
 wrapper around it, and `localize_assets` is the phase-2 byte copy after a
 `REFERENCES`/`ROWS_ONLY` clone.
 
+**`deriva-ml:File` is cloned by reference.** Its URLs are not hosted
+objects (`tag:` URIs from `add_files`, the unknown-provenance sentinel's
+reserved `tag:` URI, external links), so `_CloneBagBuilder` drops the
+export's `fetch` processors on it, and the clone policy matches `File` rows
+by `URL` because every destination already holds its own sentinel.
+
 ### create_ml_schema CASCADE Warning
 
 `create_ml_schema()` in `src/deriva_ml/schema/create_schema.py` **drops the existing `deriva-ml` schema with CASCADE** if it already exists, destroying all data. The clone code guards against this — never call `create_ml_schema` on a catalog that already has data in `deriva-ml`.

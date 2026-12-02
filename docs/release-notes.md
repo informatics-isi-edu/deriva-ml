@@ -9,6 +9,8 @@ Unreleased
 | `refresh_schema(force=...)` (the flag only bypassed the dead pending-rows guard) and `DerivaMLSchemaRefreshBlocked` | Call `refresh_schema()`. A pinned cache still raises `DerivaMLSchemaPinned`. |
 | `ExecutionStateStore.count_pending_rows` / `count_pending_by_kind` / `pending_summary_rows` | Internal stubs; no replacement. |
 
+**Fix: `clone_via_bag` failed on every deriva-ml catalog.** The bag export tried to fetch `deriva-ml:File` rows, whose URLs are references, not hosted objects: the unknown-provenance sentinel's `tag:` URI, which every catalog has, and the `tag:` URIs of `add_files` registrations. A clone now carries `File` rows by reference without fetching them. The clone policy also matches `File` rows by `URL` (`match_by_columns`), so the source's sentinel maps onto the destination's own instead of colliding with it. A caller-supplied policy keeps its own `File` entry if it has one.
+
 Migration notes — corrections (2026-06-03)
 
 **Documentation backfill for previously under-documented public-API breakages.** The

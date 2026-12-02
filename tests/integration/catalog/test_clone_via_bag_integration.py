@@ -26,10 +26,14 @@ from deriva.bag.traversal import (
     FKTraversalPolicy,
 )
 
+from deriva_ml import FileSpec, MLVocab
 from deriva_ml.catalog.clone_via_bag import (
     CloneViaBagResult,
     clone_via_bag,
 )
+from deriva_ml.core.constants import ML_SCHEMA, SENTINEL_FILE_URL
+from deriva_ml.execution import ExecutionConfiguration
+from deriva_ml.schema.create_schema import _ensure_sentinels
 
 if TYPE_CHECKING:
     from deriva.core import ErmrestCatalog
@@ -215,3 +219,96 @@ def test_clone_via_bag_rid_anchor_scopes_walk(
     assert dst_subjects == 1, (
         f"expected exactly the anchored Subject, got {dst_subjects} (source had {src_total_subjects})"
     )
+
+
+def test_clone_via_bag_maps_sentinel_file_onto_destination_sentinel(
+    demo_catalog_ro: CatalogLease,
+    dest_catalog: CatalogLease,
+    tmp_path: Path,
+) -> None:
+    """A slice holding the source's sentinel File lands on the destination's own.
+
+    Every deriva-ml catalog seeds an unknown-provenance File sentinel under
+    the same reserved ``tag:`` URL, and ``File.URL`` is a unique key. The
+    clone must neither fetch the sentinel's (nonexistent) bytes nor insert
+    a second sentinel: it matches the row by URL and rewrites the FKs that
+    point at it. The destination's sentinel is re-seeded first so its RID
+    differs from the source's, the general case for independent catalogs.
+    """
+    source_ml = demo_catalog_ro.ml
+    src_sentinel = source_ml.unknown_provenance_file_rid()
+
+    dest_ml_schema = dest_catalog.ml.catalog.getPathBuilder().schemas[ML_SCHEMA]
+    dest_file = dest_ml_schema.tables["File"]
+    dest_file.filter(dest_file.URL == SENTINEL_FILE_URL).delete()
+    _ensure_sentinels(dest_ml_schema)
+    dst_sentinel = dest_catalog.ml.unknown_provenance_file_rid()
+    assert dst_sentinel != src_sentinel
+
+    # The demo's input-less executions link the source sentinel as an Input.
+    src_file_exec = source_ml.catalog.getPathBuilder().schemas[ML_SCHEMA].tables["File_Execution"]
+    src_edges = list(src_file_exec.filter(src_file_exec.File == src_sentinel).entities().fetch())
+    assert src_edges, "demo fixture should link the sentinel as an execution input"
+
+    result = clone_via_bag(
+        source_hostname=source_ml.catalog.deriva_server.server,
+        source_catalog_id=str(source_ml.catalog.catalog_id),
+        dest_hostname=dest_catalog.hostname,
+        dest_catalog_id=dest_catalog.catalog_id,
+        anchors=[RIDAnchor(table="File", rids=[src_sentinel])],
+        output_dir=tmp_path / "bag",
+    )
+
+    assert result.load_report.table_stats[f"{ML_SCHEMA}.File"].rows_matched_by_columns == 1
+    sentinel_rows = list(dest_file.filter(dest_file.URL == SENTINEL_FILE_URL).entities().fetch())
+    assert [r["RID"] for r in sentinel_rows] == [dst_sentinel]
+
+    dest_file_exec = dest_ml_schema.tables["File_Execution"]
+    dest_edges = list(dest_file_exec.entities().fetch())
+    assert {r["RID"] for r in dest_edges} == {r["RID"] for r in src_edges}
+    assert {r["File"] for r in dest_edges} == {dst_sentinel}
+
+
+def test_clone_via_bag_carries_registered_files_as_references(
+    demo_catalog: CatalogLease,
+    writable_dest_catalog: CatalogLease,
+    tmp_path: Path,
+) -> None:
+    """``add_files`` rows are cloned as references under the default upload policy.
+
+    ``FileSpec`` records every registered file under a ``tag:`` URI naming a
+    path on the registering machine; ``deriva-ml:File`` hosts no bytes. The
+    default policy (``UPLOAD_IF_MISSING``) materializes the bag before the
+    load, so a ``File`` row in ``fetch.txt`` failed the clone. The rows must
+    arrive with their URLs unchanged, and none of them may be fetched.
+    """
+    source_ml = demo_catalog.ml
+    tree = tmp_path / "files"
+    tree.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (tree / name).write_text(name)
+
+    source_ml.add_term(MLVocab.workflow_type, "File Clone Test", description="Registers files to clone")
+    workflow = source_ml.create_workflow(name="File Clone Test", workflow_type="File Clone Test")
+    execution = source_ml.create_execution(ExecutionConfiguration(workflow=workflow, description="register files"))
+    with execution.execute() as exe:
+        root = exe.add_files(FileSpec.create_filespecs(tree, "Files to clone"), description="Files to clone")
+
+    src_files = {m["RID"]: m["URL"] for m in root.list_dataset_members(recurse=True)["File"]}
+    assert len(src_files) == 2
+    assert all(url.startswith("tag:") for url in src_files.values())
+
+    result = clone_via_bag(
+        source_hostname=source_ml.catalog.deriva_server.server,
+        source_catalog_id=str(source_ml.catalog.catalog_id),
+        dest_hostname=writable_dest_catalog.hostname,
+        dest_catalog_id=writable_dest_catalog.catalog_id,
+        root_rid=root.dataset_rid,
+        output_dir=tmp_path / "bag",
+    )
+
+    fetch_txt = result.bag_path / "fetch.txt"
+    assert not fetch_txt.exists() or "tag:" not in fetch_txt.read_text()
+    dest_file = writable_dest_catalog.ml.catalog.getPathBuilder().schemas[ML_SCHEMA].tables["File"]
+    dest_files = {r["RID"]: r["URL"] for r in dest_file.filter(dest_file.RID.in_(list(src_files))).entities().fetch()}
+    assert dest_files == src_files
