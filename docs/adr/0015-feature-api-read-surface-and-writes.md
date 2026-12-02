@@ -101,15 +101,12 @@ This ADR records the decisions as they hold in code.
   an `Execution`. The cost is a few extra lines for ad hoc writes.
 - Without a selector, `feature_values` returns every raw record, so a
   target can appear several times.
-- `fetch_table_features`, `list_feature_values` and
-  `ml.select_by_workflow` were deleted outright, so calling them raises
+- `fetch_table_features`, `list_feature_values`, `ml.select_by_workflow`
+  and `ml.add_features` were deleted outright, so calling them raises
   `AttributeError`. The spec's raising shims for them were added and
-  later removed (#118, #196, #199).
-  `tests/integration/feature/test_retired_apis.py` pins that they no longer exist.
-- Known deviation (follow-up): `core/mixins/feature.py::FeatureMixin.add_features`
-  survives as a stub that raises `DerivaMLException` and points callers
-  to `exe.add_features`. That conflicts with the project's no-shim rule;
-  either delete it or record it as a deliberate exception.
+  later removed (#118, #196, #199). `ml.add_features` kept its raising
+  stub, and a matching `DerivaMLCatalog` protocol member, longest; both
+  were deleted under the same no-shims rule.
 
 ## History
 

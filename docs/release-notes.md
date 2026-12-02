@@ -9,6 +9,12 @@ Unreleased
 | `refresh_schema(force=...)` (the flag only bypassed the dead pending-rows guard) and `DerivaMLSchemaRefreshBlocked` | Call `refresh_schema()`. A pinned cache still raises `DerivaMLSchemaPinned`. |
 | `ExecutionStateStore.count_pending_rows` / `count_pending_by_kind` / `pending_summary_rows` | Internal stubs; no replacement. |
 
+**Breaking-API change: `DerivaML.add_features` is removed.** It was a retired stub that only raised `DerivaMLException` pointing at the execution API. It is now gone, along with its `DerivaMLCatalog` protocol member, so callers get `AttributeError` instead of the pointer message. There are no deprecation shims.
+
+| Removed | Migration |
+|---------|-----------|
+| `DerivaML.add_features(records)` and `DerivaMLCatalog.add_features` | Write feature values inside an execution: `with ml.create_execution(config) as exe: exe.add_features(records)`, then `exe.commit_output_assets()`. For an ad hoc fix, use a short-lived execution with a workflow such as `Manual_Correction`. |
+
 Migration notes — corrections (2026-06-03)
 
 **Documentation backfill for previously under-documented public-API breakages.** The

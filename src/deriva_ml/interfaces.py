@@ -1003,34 +1003,6 @@ class DerivaMLCatalog(DerivaMLCatalogReader, Protocol):
         """
         ...
 
-    def add_features(self, features: list[FeatureRecord]) -> int:
-        """Retired — use ``exe.add_features(records)`` inside an execution context.
-
-        ``DerivaML.add_features`` has been retired so that all feature writes go
-        through the execution context, where provenance is tracked and values are
-        staged for atomic upload. The concrete implementation
-        (:meth:`FeatureMixin.add_features`) raises unconditionally; this method is
-        kept on the protocol only to document the replacement.
-
-        Args:
-            features: List of FeatureRecord instances. Unused — the call always
-                raises before inserting anything.
-
-        Returns:
-            Never returns; the return annotation is retained for historical
-            compatibility with the protocol surface.
-
-        Raises:
-            DerivaMLException: Always. Points at the replacement API.
-
-        Example:
-            Write features through an execution context instead::
-
-                >>> with ml.create_execution(config).execute() as exe:  # doctest: +SKIP
-                ...     exe.add_features(records)
-        """
-        ...
-
     def lookup_dataset(self, dataset: RID | DatasetSpec, deleted: bool = False) -> "Dataset":
         """Look up a dataset by RID or specification.
 

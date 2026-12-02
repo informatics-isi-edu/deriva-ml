@@ -425,27 +425,6 @@ class FeatureMixin:
                 )
         return sorted(refs, key=lambda r: (r.target_table, r.feature_name))
 
-    def add_features(self, *args, **kwargs) -> int:
-        """Retired — use ``exe.add_features(records)`` inside an execution context.
-
-        ``DerivaML.add_features`` has been removed. Feature writes must go
-        through the execution context so that provenance is tracked and values
-        are staged for atomic upload.
-
-        Replacement::
-
-            with ml.create_execution(config).execute() as exe:
-                exe.add_features(records)
-
-        Raises:
-            DerivaMLException: Always. Points at the replacement API.
-        """
-        raise DerivaMLException(
-            "DerivaML.add_features() has been retired. "
-            "Use exe.add_features(records) inside an execution context: "
-            "``with ml.create_execution(config).execute() as exe: exe.add_features(records)``"
-        )
-
     @validate_call(config=VALIDATION_CONFIG)
     def feature_values(
         self,

@@ -1165,8 +1165,8 @@ class Execution:
         RID. All records in a single call must share one feature definition;
         mixing features raises ``DerivaMLValidationError`` and nothing is staged.
 
-        **Provenance requirement.** This is the only way to write feature values
-        — ``DerivaML.add_features`` is retired (see the retired-API error shims).
+        **Provenance requirement.** This is the only way to write feature values;
+        ``DerivaML`` has no catalog-level ``add_features``.
         For "admin fixup" cases, create a short-lived execution with an
         appropriate ``Workflow_Type`` (e.g. ``Manual_Correction``) and call
         ``exe.add_features`` inside it. The three-extra-lines give you a real
