@@ -88,7 +88,7 @@ def test_definitions_reexports_every_exception_from_exceptions():
     (``DerivaMLFeatureNotFound``, ``DerivaMLOfflineError``,
     ``DerivaMLStateInconsistency``, ``DerivaMLDirtyWorkflowError``,
     ``NoAssociationException``, ``AmbiguousAssociationException``,
-    ``DerivaMLSchemaRefreshBlocked``, ``DerivaMLSchemaPinned``,
+    ``DerivaMLSchemaPinned``,
     ``DerivaMLMaterializeLimitExceeded``, ``DerivaMLDenormalizeError``
     + 5 subclasses, ``DerivaMLRidsNotFound``) was missing. Users
     following the recommended import path couldn't actually import

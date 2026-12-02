@@ -86,7 +86,7 @@ class TestDeepFKChains:
         # Created on a fresh getCatalogModel(); rebind the held model so the
         # cached ml.pathBuilder() sees the new tables (else KeyError in
         # _populate). See test_composite_fk_denormalize for the full rationale.
-        ml.refresh_schema(force=True)
+        ml.refresh_schema()
 
     def _populate_deep_chain(self, ml: DerivaML) -> dict:
         pb = ml.pathBuilder()
@@ -197,7 +197,7 @@ class TestNullableCompositeFKs:
             )
         )
 
-        ml.refresh_schema(force=True)  # rebind held model so pathBuilder sees new tables
+        ml.refresh_schema()  # rebind held model so pathBuilder sees new tables
 
     def _populate_nullable_composite(self, ml: DerivaML) -> dict:
         pb = ml.pathBuilder()
@@ -315,7 +315,7 @@ class TestSelfReferentialFK:
             )
         )
 
-        ml.refresh_schema(force=True)  # rebind held model so pathBuilder sees new tables
+        ml.refresh_schema()  # rebind held model so pathBuilder sees new tables
 
     def _populate_hierarchy(self, ml: DerivaML) -> dict:
         pb = ml.pathBuilder()
@@ -394,7 +394,7 @@ class TestWideSchema:
                 )
             )
 
-        ml.refresh_schema(force=True)  # rebind held model so pathBuilder sees new tables
+        ml.refresh_schema()  # rebind held model so pathBuilder sees new tables
 
     def test_wide_schema(self, empty_ml: DerivaML):
         """Path discovery on a star schema terminates, and a table subset denormalizes."""

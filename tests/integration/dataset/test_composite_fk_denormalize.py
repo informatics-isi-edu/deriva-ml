@@ -100,7 +100,7 @@ class TestCompositeFKDenormalize:
         # subsequent _populate step's pathBuilder can't see the new tables
         # (KeyError 'Group'). Rebind the held model + invalidate the
         # path-builder cache so the new schema is visible.
-        ml.refresh_schema(force=True)
+        ml.refresh_schema()
 
     def _populate_composite_fk_data(self, ml: DerivaML) -> dict:
         """Insert test data into composite FK tables.

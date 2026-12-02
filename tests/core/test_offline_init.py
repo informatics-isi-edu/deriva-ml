@@ -122,25 +122,16 @@ def test_offline_after_online_succeeds(catalog_manager, tmp_path):
     assert ml_offline.model is not None
 
 
-# NOTE: test_refresh_schema_refuses_with_pending_rows was deleted in
-# the Phase 3 cleanup (audit §1.5). The pending-rows write surface is
-# retired, so ``count_pending_rows()`` always returns 0 and the
-# DerivaMLSchemaRefreshBlocked path is no longer reachable through any
-# in-tree producer. The schema-refresh guard itself survives (it's
-# cheap insurance against future writers), but it cannot be exercised
-# from tests.
-
-
 @pytest.mark.skipif(
     not os.environ.get("DERIVA_HOST"),
     reason="requires a live catalog at DERIVA_HOST",
 )
-def test_refresh_schema_force_succeeds(test_ml, caplog):
-    """refresh_schema(force=True) populates the schema cache and logs."""
+def test_refresh_schema_succeeds(test_ml, caplog):
+    """refresh_schema() populates the schema cache and logs."""
     import logging
 
     with caplog.at_level(logging.INFO, logger="deriva_ml"):
-        test_ml.refresh_schema(force=True)
+        test_ml.refresh_schema()
     # Cache file exists after refresh
     cache_file = Path(test_ml.working_dir) / "schema-cache.json"
     assert cache_file.is_file()

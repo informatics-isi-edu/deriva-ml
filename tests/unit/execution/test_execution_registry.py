@@ -113,10 +113,6 @@ def test_list_executions_returns_snapshot(host):
     assert isinstance(rows[0], ExecutionSnapshot)
     assert rows[0].rid == rid(1)
     assert rows[0].status is ExecutionStatus.Stopped
-    # Pending counts are always zero (the pending-rows writer surface is retired);
-    # the snapshot still carries the fields.
-    assert rows[0].pending_rows == 0
-    assert rows[0].pending_files == 0
 
 
 def test_list_executions_status_filter(host):

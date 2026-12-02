@@ -116,13 +116,14 @@ they produce a catalog record that is unambiguous and reconstructable.
     `SchemaCache.write`, whose payload omits the `"pin"` key, so any
     online `DerivaML(...)` unpins and overwrites the pinned schema.
     Decision 12 holds; the code is the bug.
-  - **Pending-rows stubs.** `ExecutionStateStore.count_pending_rows`,
-    `count_pending_by_kind` and `pending_summary_rows` always return
-    zero (the pending-rows tables were retired, see ADR-0011). So the
-    `refresh_schema` pending guard is dead
-    (`DerivaMLSchemaRefreshBlocked` cannot fire), the context-manager
-    exit "pending" log never fires, and pending counts in
-    `pending_summary` and `ExecutionSnapshot` are always zero.
+  - **Pending-rows stubs (resolved, 2026-12).** The read stubs that
+    outlived the retired pending-rows tables (ADR-0011) always reported
+    zero. They were removed with everything that consumed them: the
+    `pending_summary` API on `Execution`, `ExecutionSnapshot` and
+    `DerivaML`; `ExecutionSnapshot`'s pending counts; the dead
+    `refresh_schema` guard with its `force` parameter and
+    `DerivaMLSchemaRefreshBlocked`; and the context-manager exit
+    "pending" log.
   - **Status_Detail as progress.** The `Status_Detail` column comment
     in `schema/create_schema.py` calls it a progress indicator, and
     `docs/user-guide/executions.md` ("How to update status during a

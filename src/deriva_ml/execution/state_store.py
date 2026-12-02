@@ -8,16 +8,8 @@ The earlier design (``docs/specs/archive/2026-04-18-sqlite-execution-state-desig
 the decisions that still hold are in ADR-0010) also defined ``execution_state__pending_rows`` and
 ``execution_state__directory_rules`` tables for an upload-engine
 that was superseded by the bag-commit path before its writer
-shipped. That surface was retired in the Phase 3 cleanup.
-Three reader methods —
-:meth:`ExecutionStateStore.count_pending_rows`,
-:meth:`~ExecutionStateStore.count_pending_by_kind`,
-:meth:`~ExecutionStateStore.pending_summary_rows` — survive as
-no-op stubs so the production call sites that consume their output
-(``count`` for the schema-refresh guard, ``by_kind`` for
-``find_executions`` / ``Execution.pending_summary``,
-``summary_rows`` for the ``PendingSummary`` rendering) continue to
-compile and report "nothing pending".
+shipped. That surface, and the read-only stubs and pending-summary
+API that outlived it, were retired.
 
 Uses SQLAlchemy Core (no ORM) matching the codebase pattern for
 library-bookkeeping tables (ManifestStore, ResultCache). See spec
@@ -331,71 +323,6 @@ class ExecutionStateStore:
         with self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
         return [dict(r) for r in rows]
-
-    # ─── pending-rows readers — vestigial stubs ────────────────────
-    #
-    # The pending-rows write surface was retired in Phase 3 cleanup
-    # (audit §1.5). Three reader methods survive as no-op stubs so
-    # the four production call sites continue to compile and
-    # truthfully report "nothing pending". Replace these with real
-    # implementations only if a future writer ships.
-
-    def count_pending_rows(self) -> int:
-        """Count of non-terminal pending rows across all executions.
-
-        Always returns ``0`` — the pending-rows write surface was
-        retired in Phase 3 cleanup (audit §1.5). Kept for the
-        schema-refresh guard in ``core/base.py``.
-        """
-        return 0
-
-    def count_pending_by_kind(
-        self,
-        *,
-        execution_rid: str,
-    ) -> dict[str, int]:
-        """Per-kind counts of non-terminal / failed pending rows.
-
-        Always returns all-zero counts — the pending-rows write
-        surface was retired in Phase 3 cleanup (audit §1.5). Kept
-        for ``find_executions`` and ``Execution.pending_summary``.
-
-        Args:
-            execution_rid: Ignored; kept for signature stability.
-
-        Returns:
-            ``{"pending_rows": 0, "failed_rows": 0,
-              "pending_files": 0, "failed_files": 0}``.
-        """
-        return {
-            "pending_rows": 0,
-            "failed_rows": 0,
-            "pending_files": 0,
-            "failed_files": 0,
-        }
-
-    def pending_summary_rows(
-        self,
-        *,
-        execution_rid: str,
-    ) -> dict:
-        """Per-(target_table, status) rollup data for ``PendingSummary``.
-
-        Always returns the empty rollup
-        (``{"rows": [], "assets": [], "diagnostics": []}``) — the
-        pending-rows write surface was retired in Phase 3 cleanup
-        (audit §1.5). The ``PendingSummary`` rendering path
-        (``Execution.pending_summary``, ``DerivaML.pending_summary``)
-        continues to work; it just sees every execution as having
-        nothing pending.
-
-        Args:
-            execution_rid: Ignored; kept for signature stability.
-
-        Returns:
-            ``{"rows": [], "assets": [], "diagnostics": []}``.
-        """
-        return {"rows": [], "assets": [], "diagnostics": []}
 
     # ─── lifecycle ─────────────────────────────────────────────────
 
