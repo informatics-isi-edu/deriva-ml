@@ -3,9 +3,8 @@
 Stage 3b rewired ``DatasetBag.feature_values`` to delegate to
 ``Denormalizer.feature_records`` (bag mode, ``source="local"``), replacing
 the legacy ``BagFeatureCache`` TEXT-storage path. These tests exercise the
-new path against a real materialized bag (the ``materialized_bag_with_feature``
-fixture downloads one from the test catalog) — no synthetic fixtures, per the
-"fixtures lie" lesson from the consolidation work.
+new path against the real materialized demo bag (``demo_bag_ro``) — no
+synthetic fixtures, per the "fixtures lie" lesson from the consolidation work.
 
 The primary equivalence evidence is the live three-way oracle captured in the
 PR body (bag-new == live-catalog ground truth, bag-old differed only by
@@ -22,24 +21,27 @@ import pytest
 from deriva_ml.core.exceptions import DerivaMLMaterializeLimitExceeded
 from deriva_ml.feature import FeatureRecord
 
+FEATURE_NAME = "Quality"
+TARGET_TABLE = "Image"
 
-def test_feature_values_yields_typed_records(materialized_bag_with_feature) -> None:
+
+def test_feature_values_yields_typed_records(demo_bag_ro) -> None:
     """``feature_values`` returns FeatureRecord instances for the bag's feature."""
-    bag = materialized_bag_with_feature.bag
+    bag = demo_bag_ro
     records = list(
         bag.feature_values(
-            materialized_bag_with_feature.target_table,
-            materialized_bag_with_feature.feature_name,
+            TARGET_TABLE,
+            FEATURE_NAME,
         )
     )
     assert len(records) > 0, "Expected at least one feature record in bag"
     assert all(isinstance(r, FeatureRecord) for r in records)
     # Target FK is populated on every record (null-target rows are dropped).
-    target = materialized_bag_with_feature.target_table
+    target = TARGET_TABLE
     assert all(getattr(r, target, None) is not None for r in records)
 
 
-def test_feature_values_rct_is_utc_aware_iso(materialized_bag_with_feature) -> None:
+def test_feature_values_rct_is_utc_aware_iso(demo_bag_ro) -> None:
     """RCT comes back as a UTC-aware ISO-8601 string — matching the live catalog.
 
     Regression guard for the divergence the legacy ``BagFeatureCache`` path
@@ -48,11 +50,11 @@ def test_feature_values_rct_is_utc_aware_iso(materialized_bag_with_feature) -> N
     Denormalizer path recovers RCT via ``_recover_system_columns`` with UTC
     re-attached, so the bag and the catalog now agree.
     """
-    bag = materialized_bag_with_feature.bag
+    bag = demo_bag_ro
     records = list(
         bag.feature_values(
-            materialized_bag_with_feature.target_table,
-            materialized_bag_with_feature.feature_name,
+            TARGET_TABLE,
+            FEATURE_NAME,
         )
     )
     with_rct = [r for r in records if getattr(r, "RCT", None) is not None]
@@ -66,14 +68,14 @@ def test_feature_values_rct_is_utc_aware_iso(materialized_bag_with_feature) -> N
         )
 
 
-def test_feature_values_selector_reduces_to_one_per_target(materialized_bag_with_feature) -> None:
+def test_feature_values_selector_reduces_to_one_per_target(demo_bag_ro) -> None:
     """A selector yields at most one record per target RID."""
-    bag = materialized_bag_with_feature.bag
-    target = materialized_bag_with_feature.target_table
+    bag = demo_bag_ro
+    target = TARGET_TABLE
     reduced = list(
         bag.feature_values(
             target,
-            materialized_bag_with_feature.feature_name,
+            FEATURE_NAME,
             selector=FeatureRecord.select_newest,
         )
     )
@@ -81,24 +83,24 @@ def test_feature_values_selector_reduces_to_one_per_target(materialized_bag_with
     assert len(target_rids) == len(set(target_rids)), "selector must yield one record per target RID"
 
 
-def test_feature_values_execution_rids_empty_short_circuits(materialized_bag_with_feature) -> None:
+def test_feature_values_execution_rids_empty_short_circuits(demo_bag_ro) -> None:
     """``execution_rids=[]`` short-circuits to an empty result."""
-    bag = materialized_bag_with_feature.bag
+    bag = demo_bag_ro
     records = list(
         bag.feature_values(
-            materialized_bag_with_feature.target_table,
-            materialized_bag_with_feature.feature_name,
+            TARGET_TABLE,
+            FEATURE_NAME,
             execution_rids=[],
         )
     )
     assert records == []
 
 
-def test_feature_values_materialize_limit_raises(materialized_bag_with_feature) -> None:
+def test_feature_values_materialize_limit_raises(demo_bag_ro) -> None:
     """``materialize_limit`` below the row count raises DerivaMLMaterializeLimitExceeded."""
-    bag = materialized_bag_with_feature.bag
-    target = materialized_bag_with_feature.target_table
-    feature = materialized_bag_with_feature.feature_name
+    bag = demo_bag_ro
+    target = TARGET_TABLE
+    feature = FEATURE_NAME
     total = len(list(bag.feature_values(target, feature)))
     assert total > 0
     with pytest.raises(DerivaMLMaterializeLimitExceeded):

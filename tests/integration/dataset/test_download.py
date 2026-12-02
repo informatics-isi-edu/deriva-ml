@@ -1,33 +1,31 @@
+"""Downloaded dataset bags agree with the catalog (nested structure, members, types, versions, schemas).
+
+Readers share one downloaded bag (``demo_bag_ro`` on ``demo_catalog_ro``);
+tests that write to the catalog (new versions, new tables) use ``demo_catalog``.
+Cache behaviour (hits, warming, invalidation, per-version databases) is in
+``test_bag_cache_live.py``.
+"""
+
 from pathlib import Path
-from pprint import pformat
 
 try:
     from icecream import ic
 except ImportError:
     ic = lambda *a, **kw: None
 
-# Local imports
 from deriva_ml import DerivaML, MLVocab, TableDefinition
 from deriva_ml.dataset.aux_classes import DatasetSpec, VersionPart
-from deriva_ml.dataset.dataset import Dataset, DatasetBag
+from deriva_ml.dataset.dataset import DatasetBag
 from deriva_ml.demo_catalog import DatasetDescription
 from deriva_ml.model.deriva_ml_bag_view import DerivaMLBagView
-from tests.conftest import SessionMLDatasetCatalog
+from tests.helpers.datasets import collect_rids, list_datasets
 
 
 class TestDatasetDownload:
-    def list_datasets(self, dataset_description: DatasetDescription) -> set[Dataset]:
-        nested_datasets = {
-            ds
-            for dset_member in dataset_description.members.get("Dataset", [])
-            for ds in self.list_datasets(dset_member)
-        }
-        return {dataset_description.dataset} | nested_datasets
-
     def compare_datasets(
-        self, ml_instance: DerivaML, dataset: SessionMLDatasetCatalog, dataset_spec: DatasetSpec, recurse=False
+        self, ml_instance: DerivaML, description: DatasetDescription, dataset_spec: DatasetSpec, recurse=False
     ):
-        reference_datasets = self.list_datasets(dataset.dataset_description)
+        reference_datasets = {d.dataset for d in list_datasets(description)}
         versioned_dataset = ml_instance.lookup_dataset(dataset=dataset_spec.rid)
         bag = versioned_dataset.download_dataset_bag(version=dataset_spec.version, use_minid=False)
         # Check to see if all of the files have been downloaded.
@@ -88,12 +86,10 @@ class TestDatasetDownload:
                     bm = {k: v for k, v in bm.items() if k not in skip_keys}
                     assert m == bm, f"Mismatch for dataset {ds.dataset_rid}, type {t}: catalog={m} vs bag={bm}"
 
-    def test_bag_dataset_find(self, dataset_test, tmp_path):
-        dataset_description = dataset_test.dataset_description
-        dataset = dataset_test.dataset_description.dataset
-        current_version = dataset.current_version
-        bag = dataset.download_dataset_bag(current_version, use_minid=False)
-        reference_datasets = {ds.dataset.dataset_rid for ds in dataset_test.list_datasets(dataset_description)}
+    def test_bag_dataset_find(self, demo_catalog_ro, demo_bag_ro):
+        dataset_description = demo_catalog_ro.dataset_description
+        bag = demo_bag_ro
+        reference_datasets = {ds.dataset.dataset_rid for ds in list_datasets(dataset_description)}
 
         # Use DerivaMLBagView for catalog-level operations
         db_catalog = DerivaMLBagView(bag.model)
@@ -126,30 +122,22 @@ class TestDatasetDownload:
 
         check_relationships(dataset_description, bag)
 
-    def test_dataset_download_nested(self, dataset_test, tmp_path):
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+    def test_dataset_download_nested(self, demo_catalog_ro, demo_bag_ro):
+        dataset_description = demo_catalog_ro.dataset_description
 
         current_version = dataset_description.dataset.current_version
         dataset_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
-        self.compare_datasets(ml_instance, dataset_test, dataset_spec)
+        self.compare_datasets(demo_catalog_ro.ml, dataset_description, dataset_spec)
 
-    def test_dataset_download_recurse(self, dataset_test, tmp_path):
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
-        reference_datasets = dataset_test.list_datasets(dataset_description)
+    def test_dataset_download_recurse(self, demo_catalog_ro, demo_bag_ro):
+        dataset_description = demo_catalog_ro.dataset_description
+        reference_datasets = list_datasets(dataset_description)
 
-        current_version = dataset_description.dataset.current_version
-        dataset_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
-        bag = ml_instance.download_dataset_bag(dataset_spec)
+        bag = demo_bag_ro
         db_catalog = DerivaMLBagView(bag.model)
 
         for dataset in reference_datasets:
-            reference_members = dataset_test.collect_rids(dataset)
+            reference_members = collect_rids(dataset)
             member_rids = {dataset.dataset.dataset_rid}
             dataset_bag = db_catalog.lookup_dataset(dataset.dataset.dataset_rid)
             for member_type, dataset_members in dataset_bag.list_dataset_members(recurse=True).items():
@@ -158,7 +146,7 @@ class TestDatasetDownload:
                 member_rids |= {e["RID"] for e in dataset_members}
             assert reference_members == member_rids
 
-    def test_dataset_download_versions(self, dataset_test, tmp_path):
+    def test_dataset_download_versions(self, demo_catalog):
         """Two bags taken across an add-members mutation differ by the added rows.
 
         Per ADR-0003 dev rows are mutable: only released versions
@@ -167,10 +155,8 @@ class TestDatasetDownload:
         snapping v1 — that gives a stable, downloadable v1 bag that
         the subsequent ``add_dataset_members`` won't overwrite.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+        ml_instance = demo_catalog.ml
+        dataset_description = demo_catalog.dataset_description
         dataset = dataset_description.dataset
 
         # Promote the fixture's initial dev row to a release so v1
@@ -183,7 +169,7 @@ class TestDatasetDownload:
         assert not current_version.is_devrelease
 
         current_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
-        self.compare_datasets(ml_instance, dataset_test, current_spec)
+        self.compare_datasets(ml_instance, dataset_description, current_spec)
 
         pb = ml_instance.pathBuilder()
         subjects = [s["RID"] for s in pb.schemas[ml_instance.default_schema].tables["Subject"].path.entities().fetch()]
@@ -198,7 +184,6 @@ class TestDatasetDownload:
 
         current_bag = dataset.download_dataset_bag(current_version, use_minid=False)
         new_bag = dataset.download_dataset_bag(new_version, use_minid=False)
-        print([m["RID"] for m in dataset_description.dataset.list_dataset_members()["Subject"]])
         # Use list_dataset_members to get dataset-scoped data
         subjects_current = current_bag.list_dataset_members().get("Subject", [])
         subjects_new = new_bag.list_dataset_members().get("Subject", [])
@@ -206,7 +191,7 @@ class TestDatasetDownload:
         # Make sure that there is a difference between to old and new catalogs.
         assert len(subjects_new) == len(subjects_current) + 2
 
-    def test_dataset_download_schemas(self, dataset_test, tmp_path):
+    def test_dataset_download_schemas(self, demo_catalog):
         """Schema changes between two released versions are reflected in
         their respective bags.
 
@@ -219,11 +204,8 @@ class TestDatasetDownload:
         on a stable snapshot, then creates the new table and force-bumps
         to v2 so v2's snapshot captures the schema change.
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
-        dataset = dataset_description.dataset
+        ml_instance = demo_catalog.ml
+        dataset = demo_catalog.dataset_description.dataset
 
         # Promote the fixture's dev row to a release so v1's snapshot
         # is pinned before the schema mutation below.
@@ -248,7 +230,7 @@ class TestDatasetDownload:
         assert "NewTable" in new_bag.model.model.schemas[ml_instance.default_schema].tables
         assert "NewTable" not in current_bag.model.model.schemas[ml_instance.default_schema].tables
 
-    def test_dataset_types_preserved_in_bag(self, dataset_test, tmp_path):
+    def test_dataset_types_preserved_in_bag(self, demo_catalog_ro, demo_bag_ro):
         """Test that dataset types in downloaded bag match the original catalog dataset types.
 
         This test verifies nested dataset coverage by:
@@ -256,14 +238,11 @@ class TestDatasetDownload:
         2. Verifying we test multiple datasets at different nesting levels
         3. Checking types match for datasets with various type configurations
         """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+        dataset_description = demo_catalog_ro.dataset_description
 
         # Get reference datasets with their types from the catalog
         # list_datasets recursively collects ALL datasets including nested children
-        reference_datasets = self.list_datasets(dataset_description)
+        reference_datasets = {d.dataset for d in list_datasets(dataset_description)}
 
         # Verify we are testing nested datasets (more than just the root)
         assert len(reference_datasets) > 1, "Test must cover multiple datasets including nested ones"
@@ -272,9 +251,7 @@ class TestDatasetDownload:
         all_type_sets = {frozenset(ds.dataset_types) for ds in reference_datasets}
         assert len(all_type_sets) > 1, "Test must cover datasets with different type configurations"
 
-        # Download the bag
-        current_version = dataset_description.dataset.current_version
-        bag = dataset_description.dataset.download_dataset_bag(current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Use DerivaMLBagView to access datasets in the bag
         db_catalog = DerivaMLBagView(bag.model)
@@ -297,25 +274,20 @@ class TestDatasetDownload:
         # Final verification that we checked multiple datasets
         assert datasets_checked > 1, f"Expected to check multiple datasets, only checked {datasets_checked}"
 
-    def test_list_dataset_children_preserves_types(self, dataset_test, tmp_path):
+    def test_list_dataset_children_preserves_types(self, demo_catalog_ro, demo_bag_ro):
         """Test that list_dataset_children() returns datasets with proper types and metadata.
 
         This specifically tests that child datasets returned by list_dataset_children()
         have their dataset_types, descriptions, and other metadata populated correctly
         from the bag data, not just empty defaults.
         """
-        dataset_description = dataset_test.dataset_description
-        dataset = dataset_description.dataset
+        dataset = demo_catalog_ro.dataset_description.dataset
 
         # Get children from catalog for reference
         catalog_children = dataset.list_dataset_children()
-        if not catalog_children:
-            # Skip if no children to test
-            return
+        assert catalog_children, "demo top dataset has children"
 
-        # Download the bag
-        current_version = dataset.current_version
-        bag = dataset.download_dataset_bag(current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Get children via list_dataset_children() - this is what we're testing
         bag_children = bag.list_dataset_children()
@@ -361,25 +333,20 @@ class TestDatasetDownload:
                 f"catalog={catalog_child.dataset_types}, bag={bag_child.dataset_types}"
             )
 
-    def test_list_dataset_parents_preserves_metadata(self, dataset_test, tmp_path):
+    def test_list_dataset_parents_preserves_metadata(self, demo_catalog_ro, demo_bag_ro):
         """Test that list_dataset_parents() returns datasets with proper metadata.
 
         Bug reference: Commit aef2db5 fixed this by using lookup_dataset()
         instead of directly constructing DatasetBag objects.
         """
-        dataset_description = dataset_test.dataset_description
-        dataset = dataset_description.dataset
-
-        # Download the bag
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Find a child dataset that has a parent
         children = bag.list_dataset_children()
-        if not children:
-            return  # Skip if no children
+        assert children, "demo top dataset has children"
 
         child = children[0]
-        child_catalog = dataset_test.ml_instance.lookup_dataset(child.dataset_rid)
+        child_catalog = demo_catalog_ro.ml.lookup_dataset(child.dataset_rid)
 
         # Get parents from the bag via list_dataset_parents
         bag_parents = child.list_dataset_parents()
@@ -389,33 +356,31 @@ class TestDatasetDownload:
             f"Parent count mismatch: bag={len(bag_parents)}, catalog={len(catalog_parents)}"
         )
 
-        if bag_parents:
-            bag_parent = bag_parents[0]
-            catalog_parent = catalog_parents[0]
+        assert bag_parents, "a child dataset has at least one parent"
+        bag_parent = bag_parents[0]
+        catalog_parent = catalog_parents[0]
 
-            # Verify dataset_types are preserved (not empty or default)
-            assert set(bag_parent.dataset_types) == set(catalog_parent.dataset_types), (
-                f"Parent types mismatch: bag={bag_parent.dataset_types}, catalog={catalog_parent.dataset_types}"
-            )
+        # Verify dataset_types are preserved (not empty or default)
+        assert set(bag_parent.dataset_types) == set(catalog_parent.dataset_types), (
+            f"Parent types mismatch: bag={bag_parent.dataset_types}, catalog={catalog_parent.dataset_types}"
+        )
 
-            # Verify description is preserved
-            assert bag_parent.description == catalog_parent.description, (
-                f"Parent description mismatch: bag={bag_parent.description!r}, catalog={catalog_parent.description!r}"
-            )
+        # Verify description is preserved
+        assert bag_parent.description == catalog_parent.description, (
+            f"Parent description mismatch: bag={bag_parent.description!r}, catalog={catalog_parent.description!r}"
+        )
 
-            # Verify RID matches
-            assert bag_parent.dataset_rid == catalog_parent.dataset_rid
+        # Verify RID matches
+        assert bag_parent.dataset_rid == catalog_parent.dataset_rid
 
-    def test_non_asset_table_metadata_preserved(self, dataset_test, tmp_path):
+    def test_non_asset_table_metadata_preserved(self, demo_bag_ro):
         """Non-asset tables reachable via FK paths should be in the bag.
 
         Report is a regular table (not an asset) with an FK to Observation.
         OCR_Report has an FK to Report. Both should be included in bags
         when their data is reachable from dataset members.
         """
-        dataset_description = dataset_test.dataset_description
-        dataset = dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Report is a regular table with Observation FK and Report_Type.
         report_rows = list(bag.get_table_as_dict("Report"))
@@ -431,9 +396,13 @@ class TestDatasetDownload:
 
 
 class TestDatabasePathCaching:
-    """Tests for SQLite database path caching behavior."""
+    """Tests for SQLite database path caching behavior.
 
-    def test_database_path_uses_bag_checksum(self, dataset_test, tmp_path):
+    That different versions get different databases is covered in
+    ``test_bag_cache_live.py::test_released_versions_cached_separately``.
+    """
+
+    def test_database_path_uses_bag_checksum(self, demo_bag_ro):
         """Test that the SQLite database path includes the bag checksum.
 
         Bug reference: Commit 5a1e8b5 fixed this by using the bag cache
@@ -441,56 +410,13 @@ class TestDatabasePathCaching:
         This ensures that when a bag is regenerated with new content,
         a new database is created instead of using a stale cached one.
         """
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        dbase_path = demo_bag_ro.model.database_dir
 
-        # The database path should include the bag cache directory name
-        dbase_path = bag.model.database_dir
-
-        # Path should exist and be a directory
         assert dbase_path.exists(), f"Database path does not exist: {dbase_path}"
 
-        # The path should be inside a cache directory named with the bag identifier
-        # which includes a checksum component (e.g., "RID_checksum...")
+        # The directory name carries the bag checksum, so it is longer than a bare RID.
         cache_dir_name = dbase_path.name
-
-        # Cache dir should be longer than just a short RID (3-4 chars)
-        # because it includes the checksum
         assert len(cache_dir_name) > 10, (
             f"Cache dir name '{cache_dir_name}' seems too short to include checksum. "
             "Database path may be using version_rid instead of bag checksum."
-        )
-
-    def test_different_bag_versions_use_different_databases(self, dataset_test, tmp_path):
-        """Test that different bag versions create separate database caches.
-
-        This verifies that version changes result in new database paths,
-        preventing stale data issues.
-        """
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-
-        dataset = dataset_test.dataset_description.dataset
-        current_version = dataset.current_version
-
-        # Download the current version
-        bag1 = dataset.download_dataset_bag(version=current_version, use_minid=False)
-        dbase_path1 = bag1.model.database_dir
-
-        # Force-bump to a new released version to test downloading two
-        # distinct snapshots. The private primitive is appropriate here —
-        # the test isn't exercising the dev → release lifecycle.
-        new_version = dataset._increment_dataset_version(
-            component=VersionPart.minor, description="Test version increment"
-        )
-
-        # Download the new version
-        bag2 = dataset.download_dataset_bag(version=new_version, use_minid=False)
-        dbase_path2 = bag2.model.database_dir
-
-        # The database paths should be different
-        assert dbase_path1 != dbase_path2, (
-            f"Database paths should differ for different versions: "
-            f"v{current_version} path={dbase_path1}, v{new_version} path={dbase_path2}"
         )

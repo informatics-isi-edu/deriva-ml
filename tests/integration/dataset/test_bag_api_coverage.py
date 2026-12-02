@@ -7,26 +7,23 @@ Fills gaps identified in coverage analysis:
 - list_tables()
 - get_table_as_dict / get_table_as_dataframe
 - current_version property
-- empty dataset bag behavior
-- non-materialized bag access
-- cache deletion and re-download
+- directory datasets (source_directory / is_directory)
+
+Cache, non-materialized and materialize-in-place behaviour is covered in
+``test_bag_cache_live.py``. Readers share one downloaded bag (``demo_bag_ro``).
 """
 
 from __future__ import annotations
 
-import shutil
 import string
 from pathlib import Path
 from random import choices
 
 import pandas as pd
-import pytest
 
 from deriva_ml import FileSpec, MLVocab
 from deriva_ml.dataset.aux_classes import DatasetVersion
-from deriva_ml.dataset.bag_cache import BagCache, CacheStatus
 from deriva_ml.execution import ExecutionConfiguration
-from tests.catalog_manager import CatalogManager
 
 
 class TestBagDenormalizeColumns:
@@ -35,12 +32,9 @@ class TestBagDenormalizeColumns:
     # Single-table denormalization avoids FK ambiguity in the demo schema.
     SINGLE_TABLE = ["Image"]
 
-    def test_denormalize_columns_returns_tuples(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_denormalize_columns_returns_tuples(self, demo_bag_ro):
         """denormalize_columns returns list of (name, type) tuples."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         cols = bag.list_denormalized_columns(include_tables=self.SINGLE_TABLE)
 
@@ -51,12 +45,9 @@ class TestBagDenormalizeColumns:
             assert isinstance(dtype, str)
             assert "." in name, f"Column name should use dot notation: {name}"
 
-    def test_denormalize_columns_matches_dataframe(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_denormalize_columns_matches_dataframe(self, demo_bag_ro):
         """Column names from denormalize_columns match dataframe columns."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         cols = bag.list_denormalized_columns(include_tables=self.SINGLE_TABLE)
         col_names = [name for name, _ in cols]
@@ -68,12 +59,9 @@ class TestBagDenormalizeColumns:
             f"Column mismatch: denormalize_columns={sorted(col_names)}, dataframe={sorted(df_cols)}"
         )
 
-    def test_denormalize_columns_includes_types(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_denormalize_columns_includes_types(self, demo_bag_ro):
         """Type strings are valid ermrest type names."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         cols = bag.list_denormalized_columns(include_tables=self.SINGLE_TABLE)
 
@@ -104,26 +92,16 @@ class TestBagDenormalizeColumns:
 class TestBagListDatasetElementTypes:
     """Tests for DatasetBag.list_dataset_element_types()."""
 
-    def test_element_types_non_empty(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_element_types_non_empty(self, demo_bag_ro):
         """Downloaded bag should have at least one element type."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         element_types = list(bag.list_dataset_element_types())
 
         assert len(element_types) > 0, "Should have at least one element type"
 
-    def test_element_types_match_member_tables(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_element_types_match_member_tables(self, demo_bag_ro):
         """Element types should correspond to tables with members."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         element_types = list(bag.list_dataset_element_types())
         element_type_names = {t.name for t in element_types}
 
@@ -139,14 +117,9 @@ class TestBagListDatasetElementTypes:
 class TestBagListExecutions:
     """Tests for DatasetBag.list_executions()."""
 
-    def test_list_executions_returns_list(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_list_executions_returns_list(self, demo_bag_ro):
         """list_executions returns a list (may be empty for demo datasets)."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         executions = bag.list_executions()
 
         assert isinstance(executions, list)
@@ -158,14 +131,9 @@ class TestBagListExecutions:
 class TestBagListTables:
     """Tests for DatasetBag.list_tables()."""
 
-    def test_list_tables_returns_qualified_names(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_list_tables_returns_qualified_names(self, demo_bag_ro):
         """list_tables returns fully-qualified table names."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         tables = bag.list_tables()
 
         assert isinstance(tables, list)
@@ -174,14 +142,9 @@ class TestBagListTables:
         ml_tables = [t for t in tables if "deriva-ml" in t.lower() or "ml" in t.lower()]
         assert len(ml_tables) > 0, "Should include ML schema tables"
 
-    def test_list_tables_includes_domain_tables(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_list_tables_includes_domain_tables(self, demo_bag_ro):
         """list_tables includes domain schema tables."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         tables = bag.list_tables()
 
         # Should include domain tables like Subject, Image
@@ -194,14 +157,9 @@ class TestBagListTables:
 class TestBagTableAccess:
     """Tests for get_table_as_dict and get_table_as_dataframe."""
 
-    def test_get_table_as_dict_yields_dicts(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_get_table_as_dict_yields_dicts(self, demo_bag_ro):
         """get_table_as_dict yields dictionaries with column names as keys."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         rows = list(bag.get_table_as_dict("Subject"))
 
         assert len(rows) > 0, "Should have subject rows"
@@ -210,14 +168,9 @@ class TestBagTableAccess:
         assert "RID" in first, "Rows should have RID column"
         assert "Name" in first, "Subject rows should have Name column"
 
-    def test_get_table_as_dataframe_returns_df(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_get_table_as_dataframe_returns_df(self, demo_bag_ro):
         """get_table_as_dataframe returns a pandas DataFrame."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         df = bag.get_table_as_dataframe("Subject")
 
         assert isinstance(df, pd.DataFrame)
@@ -225,14 +178,9 @@ class TestBagTableAccess:
         assert "RID" in df.columns
         assert "Name" in df.columns
 
-    def test_get_table_as_dataframe_matches_dict(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_get_table_as_dataframe_matches_dict(self, demo_bag_ro):
         """DataFrame and dict versions return same data."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         rows = list(bag.get_table_as_dict("Subject"))
         df = bag.get_table_as_dataframe("Subject")
 
@@ -242,63 +190,33 @@ class TestBagTableAccess:
 class TestBagCurrentVersion:
     """Tests for DatasetBag.current_version property."""
 
-    def test_current_version_returns_dataset_version(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_current_version_returns_dataset_version(self, demo_bag_ro):
         """current_version returns a DatasetVersion object."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
         bag_version = bag.current_version
 
         assert isinstance(bag_version, DatasetVersion)
-
-    def test_current_version_matches_download_version(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """Bag's current_version matches the version it was downloaded with."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
-
-        # The bag's version should be >= the requested version
-        # (exact match depends on whether dataset hierarchy increments)
-        assert bag.current_version is not None
 
 
 class TestBagPath:
     """Tests for DatasetBag.path property — filesystem path to the bag root."""
 
-    def test_path_returns_pathlib_path(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_path_returns_pathlib_path(self, demo_bag_ro):
         """bag.path returns a pathlib.Path (not a string)."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         assert isinstance(bag.path, Path), f"bag.path should be Path, got {type(bag.path)}"
 
-    def test_path_points_to_existing_directory(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_path_points_to_existing_directory(self, demo_bag_ro):
         """bag.path points at a directory that exists on disk."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         assert bag.path.exists(), f"bag.path does not exist on disk: {bag.path}"
         assert bag.path.is_dir(), f"bag.path is not a directory: {bag.path}"
 
-    def test_path_contains_bag_structure(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_path_contains_bag_structure(self, demo_bag_ro):
         """bag.path directory contains the expected BDBag structure (data/, manifest)."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # BDBag spec guarantees data/ and at least one manifest-* file.
         assert (bag.path / "data").is_dir(), "bag should have a data/ subdirectory"
@@ -309,150 +227,23 @@ class TestBagPath:
 class TestBagDatasetProperties:
     """Tests for basic DatasetBag properties."""
 
-    def test_dataset_rid_matches(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_dataset_rid_matches(self, demo_catalog_ro, demo_bag_ro):
         """Bag's dataset_rid matches the requested dataset."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
+        dataset = demo_catalog_ro.dataset_description.dataset
         assert bag.dataset_rid == dataset.dataset_rid
 
-    def test_dataset_types_match(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_dataset_types_match(self, demo_catalog_ro, demo_bag_ro):
         """Bag's dataset_types match the catalog dataset's types."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
+        dataset = demo_catalog_ro.dataset_description.dataset
         assert set(bag.dataset_types) == set(dataset.dataset_types)
 
-    def test_description_preserved(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_description_preserved(self, demo_catalog_ro, demo_bag_ro):
         """Bag preserves the dataset description."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)
+        bag = demo_bag_ro
+        dataset = demo_catalog_ro.dataset_description.dataset
         assert bag.description == dataset.description
-
-
-class TestCacheDeletionAndRedownload:
-    """Tests for cache deletion and re-download lifecycle."""
-
-    def test_delete_cache_then_redownload(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """After deleting cache, re-download succeeds and restores cache."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        # Download to populate cache
-        dataset.download_dataset_bag(version=version, use_minid=False)
-        info1 = dataset.bag_info(version=version)
-        assert info1["status"] == CacheStatus.cached_materialized.value
-
-        # Delete the cache directory
-        cache_path = Path(info1["cache_path"])
-        if cache_path.exists():
-            shutil.rmtree(cache_path.parent)  # Remove the RID_checksum dir
-
-        # Verify cache is gone
-        info2 = dataset.bag_info(version=version)
-        assert info2["status"] == CacheStatus.not_cached.value
-
-        # Re-download
-        bag2 = dataset.download_dataset_bag(version=version, use_minid=False)
-        assert bag2 is not None
-
-        # Cache should be restored
-        info3 = dataset.bag_info(version=version)
-        assert info3["status"] == CacheStatus.cached_materialized.value
-
-
-class TestNonMaterializedBagAccess:
-    """Tests for accessing bag contents without materialization."""
-
-    def test_non_materialized_bag_can_list_members(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """Non-materialized bag can still list dataset members (metadata query)."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False, materialize=False)
-
-        # Metadata queries should still work
-        members = bag.list_dataset_members()
-        assert isinstance(members, dict)
-
-    def test_non_materialized_bag_can_list_children(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """Non-materialized bag can list dataset children."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False, materialize=False)
-
-        children = bag.list_dataset_children()
-        assert isinstance(children, list)
-
-    def test_non_materialized_bag_can_denormalize(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """Non-materialized bag can denormalize (metadata only, no binary files needed)."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False, materialize=False)
-
-        # Use single table to avoid FK path ambiguity
-        df = bag.get_denormalized_as_dataframe(include_tables=["Image"])
-        assert isinstance(df, pd.DataFrame)
-
-
-class TestBagMaterializeInPlace:
-    """Tests for DatasetBag.materialize() against a live catalog."""
-
-    def test_materialize_flips_metadata_only_to_materialized(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """A metadata-only bag becomes fully materialized in place."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        # Download metadata-only.
-        bag = dataset.download_dataset_bag(version=version, use_minid=False, materialize=False)
-
-        if BagCache._is_fully_materialized(bag.path):
-            pytest.skip("Demo bag has no remote fetch.txt entries; nothing to materialize.")
-
-        # Materialize in place; must return the same object.
-        result = bag.materialize()
-        assert result is bag
-        assert BagCache._is_fully_materialized(bag.path)
-
-        # Cache status flips to materialized.
-        info = dataset.bag_info(version=version)
-        assert info["status"] == CacheStatus.cached_materialized.value
-
-    def test_materialize_idempotent_on_materialized_bag(self, catalog_manager: CatalogManager, tmp_path: Path):
-        """materialize() on an already-materialized bag is a safe no-op."""
-        catalog_manager.reset()
-        ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-        dataset = dataset_desc.dataset
-        version = dataset.current_version
-
-        bag = dataset.download_dataset_bag(version=version, use_minid=False)  # materialize=True default
-        assert BagCache._is_fully_materialized(bag.path)
-
-        result = bag.materialize()
-        assert result is bag
-        assert BagCache._is_fully_materialized(bag.path)
 
 
 class TestDirectoryDatasetSourceDirectory:
@@ -482,7 +273,7 @@ class TestDirectoryDatasetSourceDirectory:
             (d / f"{rand_str()}.txt").write_text(rand_str(20))
         return test_dir
 
-    def test_dataset_bag_source_directory_and_is_directory(self, catalog_manager: CatalogManager, tmp_path: Path):
+    def test_dataset_bag_source_directory_and_is_directory(self, empty_ml, tmp_path: Path):
         """DatasetBag.source_directory / .is_directory work offline from the materialized bag.
 
         Builds a directory dataset via add_files, downloads and materializes it
@@ -495,8 +286,7 @@ class TestDirectoryDatasetSourceDirectory:
         (KeyError / empty rows rather than AttributeError), that signals Task 4
         (bag-export traversal) is needed before this test can pass.
         """
-        catalog_manager.reset()
-        ml = catalog_manager.get_ml_instance(tmp_path / "work")
+        ml = empty_ml
 
         # Ensure the workflow type and asset type terms exist.
         ml.add_term(MLVocab.workflow_type, "Dir Bag Test Workflow", description="For directory bag test")
