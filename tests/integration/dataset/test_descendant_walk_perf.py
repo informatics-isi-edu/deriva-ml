@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from deriva_ml.dataset import DatasetSpec
+from deriva_ml.dataset.bag_builder import DatasetBagBuilder
 
-import pytest
-
-from tests.catalog_manager import CatalogManager
+# Every test here only reads the demo catalog, so the module shares one copy.
 
 
 def _descendant_rid_set_via_objects(dataset) -> set:
@@ -14,11 +13,9 @@ def _descendant_rid_set_via_objects(dataset) -> set:
     return {c.dataset_rid for c in dataset.list_dataset_children(recurse=True)}
 
 
-def test_list_dataset_children_rids_matches_objects(catalog_manager: CatalogManager, tmp_path: Path):
+def test_list_dataset_children_rids_matches_objects(demo_catalog_ro):
     """list_dataset_children_rids(recurse=True) returns the same RID set as the object form."""
-    catalog_manager.reset()
-    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-    dataset = dataset_desc.dataset
+    dataset = demo_catalog_ro.dataset_description.dataset
 
     via_objects = _descendant_rid_set_via_objects(dataset)
     via_rids = set(dataset.list_dataset_children_rids(recurse=True))
@@ -26,16 +23,14 @@ def test_list_dataset_children_rids_matches_objects(catalog_manager: CatalogMana
     assert via_rids == via_objects
 
 
-def test_estimate_walks_descendant_tree_once(catalog_manager: CatalogManager, tmp_path: Path, monkeypatch):
+def test_estimate_walks_descendant_tree_once(demo_catalog_ro, monkeypatch):
     """estimate_bag_size fetches the Dataset_Dataset table O(1) times, not O(descendants)."""
-    catalog_manager.reset()
-    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-    dataset = dataset_desc.dataset
+    ml = demo_catalog_ro.ml
+    dataset = demo_catalog_ro.dataset_description.dataset
     version = dataset.current_version
 
     children = dataset.list_dataset_children_rids(recurse=True)
-    if len(children) < 2:
-        pytest.skip(f"demo dataset has {len(children)} descendants; need >= 2 to exercise the guard")
+    assert len(children) >= 2, f"demo dataset has {len(children)} descendants; need >= 2 to exercise the guard"
 
     import deriva.core.deriva_binding as db
 
@@ -48,8 +43,6 @@ def test_estimate_walks_descendant_tree_once(catalog_manager: CatalogManager, tm
         return orig(self, path, *a, **k)
 
     monkeypatch.setattr(db.DerivaBinding, "get", spy)
-
-    from deriva_ml.dataset import DatasetSpec
 
     ml.estimate_bag_size(DatasetSpec(rid=dataset.dataset_rid, version=version))
 
@@ -64,7 +57,7 @@ def test_estimate_walks_descendant_tree_once(catalog_manager: CatalogManager, tm
     )
 
 
-def test_exclude_empty_associations_unchanged(catalog_manager: CatalogManager, tmp_path: Path):
+def test_exclude_empty_associations_unchanged(demo_catalog_ro):
     """The aggregate-membership rewrite excludes exactly the empty associations.
 
     Pins BOTH directions: a member-bearing association (Dataset_Subject/Image)
@@ -72,11 +65,8 @@ def test_exclude_empty_associations_unchanged(catalog_manager: CatalogManager, t
     demo tree) is excluded. Also re-derives the OLD per-descendant member-scan
     result in-test and asserts set-equality — the load-bearing equivalence pin.
     """
-    catalog_manager.reset()
-    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-    dataset = dataset_desc.dataset
-
-    from deriva_ml.dataset.bag_builder import DatasetBagBuilder
+    ml = demo_catalog_ro.ml
+    dataset = demo_catalog_ro.dataset_description.dataset
 
     builder = DatasetBagBuilder(ml)
     excluded = builder._exclude_empty_associations(dataset)
@@ -108,13 +98,10 @@ def test_exclude_empty_associations_unchanged(catalog_manager: CatalogManager, t
     assert ("deriva-ml", "Dataset_File") in excluded
 
 
-def test_estimate_dict_unchanged_after_walk_fix(catalog_manager: CatalogManager, tmp_path: Path):
+def test_estimate_dict_unchanged_after_walk_fix(demo_catalog_ro):
     """estimate_bag_size returns the same totals + per-table shape (pure perf change)."""
-    catalog_manager.reset()
-    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-    dataset = dataset_desc.dataset
-    from deriva_ml.dataset import DatasetSpec
-
+    ml = demo_catalog_ro.ml
+    dataset = demo_catalog_ro.dataset_description.dataset
     est = ml.estimate_bag_size(DatasetSpec(rid=dataset.dataset_rid, version=dataset.current_version))
     assert est["incomplete"] is False
     assert est["total_rows"] >= 0
@@ -126,14 +113,12 @@ def test_estimate_dict_unchanged_after_walk_fix(catalog_manager: CatalogManager,
     assert any("Image" in t for t in table_names)
 
 
-def test_estimate_total_gets_not_linear_in_descendants(catalog_manager: CatalogManager, tmp_path: Path, monkeypatch):
+def test_estimate_total_gets_not_linear_in_descendants(demo_catalog_ro, monkeypatch):
     """Total catalog GETs during estimate is bounded, not O(descendants x tables)."""
-    catalog_manager.reset()
-    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path / "source")
-    dataset = dataset_desc.dataset
+    ml = demo_catalog_ro.ml
+    dataset = demo_catalog_ro.dataset_description.dataset
     n_desc = len(dataset.list_dataset_children_rids(recurse=True))
-    if n_desc < 2:
-        pytest.skip(f"{n_desc} descendants; need >= 2")
+    assert n_desc >= 2, f"{n_desc} descendants; need >= 2"
 
     import deriva.core.deriva_binding as db
 
@@ -145,8 +130,6 @@ def test_estimate_total_gets_not_linear_in_descendants(catalog_manager: CatalogM
         return orig(self, path, *a, **k)
 
     monkeypatch.setattr(db.DerivaBinding, "get", spy)
-    from deriva_ml.dataset import DatasetSpec
-
     ml.estimate_bag_size(DatasetSpec(rid=dataset.dataset_rid, version=dataset.current_version))
 
     # Pre-fix the demo would issue many GETs that scale with descendants

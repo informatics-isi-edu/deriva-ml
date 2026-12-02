@@ -43,6 +43,21 @@ FK graph:
 import pytest
 
 
+@pytest.fixture(scope="module")
+def demo_paths(demo_bag_ro):
+    """The planner's path set for the demo bag, computed once for the module.
+
+    Args:
+        demo_bag_ro: The shared materialized demo top-dataset bag.
+
+    Returns:
+        ``(paths, signatures)``: the raw ``_schema_to_paths()`` result and the
+        set of its string signatures.
+    """
+    paths = demo_bag_ro.model._planner._schema_to_paths()
+    return paths, path_signatures(paths)
+
+
 def path_signature(path) -> str:
     """Convert a path (list of Table objects) to a string signature."""
     return " -> ".join(t.name for t in path)
@@ -61,14 +76,9 @@ class TestSchemaToPathsBenchmark:
     sets intentionally when modifying _schema_to_paths().
     """
 
-    def test_domain_paths_via_dataset_image(self, dataset_test, tmp_path):
+    def test_domain_paths_via_dataset_image(self, demo_paths):
         """Paths from Dataset through Dataset_Image element."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Core domain paths through Dataset_Image
         assert "Dataset -> Dataset_Image -> Image" in sigs
@@ -84,14 +94,9 @@ class TestSchemaToPathsBenchmark:
             in sigs
         )
 
-    def test_domain_paths_via_dataset_subject(self, dataset_test, tmp_path):
+    def test_domain_paths_via_dataset_subject(self, demo_paths):
         """Paths from Dataset through Dataset_Subject element."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Core domain paths through Dataset_Subject
         assert "Dataset -> Dataset_Subject -> Subject" in sigs
@@ -103,14 +108,9 @@ class TestSchemaToPathsBenchmark:
         assert "Dataset -> Dataset_Subject -> Subject -> Image" in sigs
         assert "Dataset -> Dataset_Subject -> Subject -> Image -> Observation" in sigs
 
-    def test_duplicate_association_paths(self, dataset_test, tmp_path):
+    def test_duplicate_association_paths(self, demo_paths):
         """Image_Dataset_Legacy produces parallel paths to Dataset_Image."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Legacy association paths mirror Dataset_Image paths
         assert "Dataset -> Image_Dataset_Legacy -> Image" in sigs
@@ -121,14 +121,9 @@ class TestSchemaToPathsBenchmark:
             in sigs
         )
 
-    def test_feature_table_paths(self, dataset_test, tmp_path):
+    def test_feature_table_paths(self, demo_paths):
         """Feature tables are traversed as intermediate nodes."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Image features (via Dataset_Image)
         assert "Dataset -> Dataset_Image -> Image -> Execution_Image_Quality" in sigs
@@ -143,14 +138,9 @@ class TestSchemaToPathsBenchmark:
         assert "Dataset -> Dataset_Subject -> Subject -> Execution_Subject_Health -> SubjectHealth" in sigs
         assert "Dataset -> Dataset_Subject -> Subject -> Execution_Subject_Health -> Feature_Name" in sigs
 
-    def test_ml_schema_paths(self, dataset_test, tmp_path):
+    def test_ml_schema_paths(self, demo_paths):
         """ML schema tables are traversed (with cycle avoidance)."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # ML schema paths
         assert "Dataset -> Dataset_Dataset_Type" in sigs
@@ -165,13 +155,9 @@ class TestSchemaToPathsBenchmark:
             names = [t.name for t in p]
             assert names.count("Dataset") <= 1, f"Cycle detected — Dataset appears twice in path: {' -> '.join(names)}"
 
-    def test_vocabulary_termination(self, dataset_test, tmp_path):
+    def test_vocabulary_termination(self, demo_paths):
         """Paths terminate at vocabulary tables (no traversal out of vocabs)."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
+        paths, _ = demo_paths
 
         vocab_tables = {
             "Dataset_Type",
@@ -191,21 +177,12 @@ class TestSchemaToPathsBenchmark:
                         f"Vocabulary table {table.name} is not terminal in path: {' -> '.join(t.name for t in p)}"
                     )
 
-    def test_mn_association_traversal(self, dataset_test, tmp_path):
+    def test_mn_association_traversal(self, demo_paths):
         """M:N association tables are traversed through to reach ClinicalRecord."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # ClinicalRecord is only reachable via ClinicalRecord_Observation (M:N)
-        cr_paths = [
-            s
-            for s in sigs
-            if "ClinicalRecord" in s and "ClinicalRecord_Observation" not in s.split(" -> ClinicalRecord")[0]
-        ]
+        assert any(s.endswith("ClinicalRecord") for s in sigs), "ClinicalRecord should be reachable"
         # All paths to ClinicalRecord must go through ClinicalRecord_Observation
         for s in sigs:
             if s.endswith("ClinicalRecord"):
@@ -213,32 +190,23 @@ class TestSchemaToPathsBenchmark:
                     f"ClinicalRecord reached without ClinicalRecord_Observation: {s}"
                 )
 
-    def test_diamond_paths_exist(self, dataset_test, tmp_path):
+    def test_diamond_paths_exist(self, demo_paths):
         """Both paths in the Image→Subject diamond are discovered.
 
         Diamond: Image→Subject (direct FK) and Image→Observation→Subject (indirect).
         Both should exist in the path set — ambiguity resolution happens later
         in _prepare_wide_table, not in _schema_to_paths.
         """
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Direct path: Image → Subject
         assert "Dataset -> Dataset_Image -> Image -> Subject" in sigs
         # Indirect path: Image → Observation → Subject
         assert "Dataset -> Dataset_Image -> Image -> Observation -> Subject" in sigs
 
-    def test_no_execution_paths(self, dataset_test, tmp_path):
+    def test_no_execution_paths(self, demo_paths):
         """Execution table is skipped (hardcoded in current implementation)."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
+        paths, _ = demo_paths
 
         for p in paths:
             names = [t.name for t in p]
@@ -250,17 +218,11 @@ class TestSchemaToPathsBenchmark:
                 if idx > 0 and names[idx - 1] != "Dataset_Execution":
                     pytest.fail(f"Execution appears as non-terminal traversal node: {' -> '.join(names)}")
 
-    def test_exclude_tables(self, dataset_test, tmp_path):
+    def test_exclude_tables(self, demo_bag_ro, demo_paths):
         """exclude_tables parameter prunes all paths through excluded table."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-
-        all_paths = bag.model._planner._schema_to_paths()
-        excluded_paths = bag.model._planner._schema_to_paths(exclude_tables={"Observation"})
-
-        all_sigs = path_signatures(all_paths)
+        planner = demo_bag_ro.model._planner
+        all_sigs = demo_paths[1]
+        excluded_paths = planner._schema_to_paths(exclude_tables={"Observation"})
         excluded_sigs = path_signatures(excluded_paths)
 
         # Observation should not appear in any excluded path (except as root, which won't happen)
@@ -277,42 +239,29 @@ class TestSchemaToPathsBenchmark:
         # Some non-obs paths should survive (e.g., Dataset -> Dataset_Image -> Image -> Subject)
         assert len(excluded_sigs & non_obs_paths) > 0, "Non-Observation paths should survive exclusion"
 
-    def test_total_path_count(self, dataset_test, tmp_path):
+    def test_total_path_count(self, demo_paths):
         """Sanity check: total path count for the demo schema.
 
         This is a coarse check — if the path count changes significantly,
         something fundamental changed in the traversal logic.
         """
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
+        paths, _ = demo_paths
 
         # The demo schema with features produces ~115 paths.
         # Allow some tolerance for minor schema changes.
         assert len(paths) >= 80, f"Too few paths: {len(paths)} (expected ~115)"
         assert len(paths) <= 165, f"Too many paths: {len(paths)} (expected ~115-155)"
 
-    def test_no_duplicate_paths(self, dataset_test, tmp_path):
+    def test_no_duplicate_paths(self, demo_paths):
         """Each path should be unique — no exact duplicates."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
+        paths, _ = demo_paths
         sigs = [path_signature(p) for p in paths]
 
         assert len(sigs) == len(set(sigs)), f"Duplicate paths found: {[s for s in sigs if sigs.count(s) > 1]}"
 
-    def test_asset_table_paths(self, dataset_test, tmp_path):
+    def test_asset_table_paths(self, demo_paths):
         """Asset tables (Image, BoundingBox, Report) are traversed with their metadata."""
-        dataset_description = dataset_test.dataset_description
-        bag = dataset_description.dataset.download_dataset_bag(
-            dataset_description.dataset.current_version, use_minid=False
-        )
-        paths = bag.model._planner._schema_to_paths()
-        sigs = path_signatures(paths)
+        paths, sigs = demo_paths
 
         # Image asset type association
         assert "Dataset -> Dataset_Image -> Image -> Image_Asset_Type" in sigs

@@ -18,8 +18,8 @@ These integration tests pin the WRITE path (Task 4):
    ``Dataset_Execution`` row's ``Dataset_Version`` FK.
 3. ``add_input_dataset(rid)`` (no version) leaves ``Dataset_Version`` NULL.
 
-Requires a live catalog (``DERIVA_HOST``); each test uses the ``test_ml``
-fixture, which resets the session catalog to a clean state.
+Requires a live catalog (``DERIVA_HOST``); each test writes, so each gets
+its own ``empty_ml`` catalog.
 """
 
 from __future__ import annotations
@@ -60,10 +60,10 @@ def _make_execution(ml, *, datasets=None):
 
 
 @pytest.mark.integration
-def test_create_dataset_writes_no_dataset_execution_row(test_ml):
+def test_create_dataset_writes_no_dataset_execution_row(empty_ml):
     """create_dataset records the producer via Dataset_Version, not Dataset_Execution."""
-    test_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
-    exe = _make_execution(test_ml)
+    empty_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
+    exe = _make_execution(empty_ml)
     ds = exe.create_dataset(
         dataset_types="WritePathTest",
         description="write-path created dataset",
@@ -71,20 +71,20 @@ def test_create_dataset_writes_no_dataset_execution_row(test_ml):
     )
 
     # No Dataset_Execution row for the produced dataset.
-    rows = _dataset_execution_rows(test_ml, ds.dataset_rid, exe.execution_rid)
+    rows = _dataset_execution_rows(empty_ml, ds.dataset_rid, exe.execution_rid)
     assert rows == [], f"create_dataset must NOT write a Dataset_Execution row for an output dataset; found {rows!r}"
 
     # Producer is recorded via the Dataset_Version.Execution link.
-    assert test_ml._producer_of_dataset(ds.dataset_rid) == exe.execution_rid
+    assert empty_ml._producer_of_dataset(ds.dataset_rid) == exe.execution_rid
 
 
 @pytest.mark.integration
-def test_add_input_dataset_with_version_records_dataset_version(test_ml):
+def test_add_input_dataset_with_version_records_dataset_version(empty_ml):
     """add_input_dataset(rid, version=v) sets the Dataset_Version FK on the input edge."""
-    test_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
+    empty_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
 
     # Producer execution creates the source dataset.
-    producer = _make_execution(test_ml)
+    producer = _make_execution(empty_ml)
     ds = producer.create_dataset(
         dataset_types="WritePathTest",
         description="source dataset",
@@ -92,10 +92,10 @@ def test_add_input_dataset_with_version_records_dataset_version(test_ml):
     )
 
     # Consumer execution records the dataset as an input at a specific version.
-    consumer = _make_execution(test_ml)
+    consumer = _make_execution(empty_ml)
     consumer.add_input_dataset(ds.dataset_rid, version=ds.current_version)
 
-    rows = _dataset_execution_rows(test_ml, ds.dataset_rid, consumer.execution_rid)
+    rows = _dataset_execution_rows(empty_ml, ds.dataset_rid, consumer.execution_rid)
     assert len(rows) == 1, f"expected exactly one input edge, found {rows!r}"
     assert rows[0].get("Dataset_Version") is not None, (
         "add_input_dataset(version=...) must set the Dataset_Version FK on the input edge"
@@ -103,20 +103,20 @@ def test_add_input_dataset_with_version_records_dataset_version(test_ml):
 
 
 @pytest.mark.integration
-def test_add_input_dataset_without_version_leaves_dataset_version_null(test_ml):
+def test_add_input_dataset_without_version_leaves_dataset_version_null(empty_ml):
     """add_input_dataset(rid) (no version) leaves Dataset_Version NULL — backward compatible."""
-    test_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
+    empty_ml.add_term(vc.dataset_type, "WritePathTest", description="write-path smoke")
 
-    producer = _make_execution(test_ml)
+    producer = _make_execution(empty_ml)
     ds = producer.create_dataset(
         dataset_types="WritePathTest",
         description="source dataset",
         version=DatasetVersion(1, 0, 0),
     )
 
-    consumer = _make_execution(test_ml)
+    consumer = _make_execution(empty_ml)
     consumer.add_input_dataset(ds.dataset_rid)
 
-    rows = _dataset_execution_rows(test_ml, ds.dataset_rid, consumer.execution_rid)
+    rows = _dataset_execution_rows(empty_ml, ds.dataset_rid, consumer.execution_rid)
     assert len(rows) == 1, f"expected exactly one input edge, found {rows!r}"
     assert rows[0].get("Dataset_Version") is None, "add_input_dataset() with no version must leave Dataset_Version NULL"

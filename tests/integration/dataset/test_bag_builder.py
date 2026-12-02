@@ -6,7 +6,7 @@ Two layers:
   three public methods (:meth:`generate_dataset_download_spec`,
   :meth:`generate_dataset_download_annotations`,
   :meth:`aggregate_queries`) run end-to-end against
-  ``catalog_with_datasets``. These catch construction-level
+  the shared read-only demo catalog. These catch construction-level
   errors that would otherwise surface only as download failures.
 
 * :class:`TestAnchorsAndPolicy` — exercises the bag-pipeline-shaped
@@ -16,7 +16,7 @@ Two layers:
 The bag-content equivalence harness that gated the cutover from
 ``CatalogGraph`` to :class:`CatalogBagBuilder` is **gone** —
 it served its purpose (verified row-set + asset (RID, MD5)
-equivalence on ``catalog_with_datasets``), then was deleted
+equivalence on the demo datasets), then was deleted
 along with ``CatalogGraph`` itself. See
 ``docs/specs/archive/2026-05-13-dataset-bag-cutover.md`` in deriva-ml for
 the design and the verified-equivalence record.
@@ -24,11 +24,14 @@ the design and the verified-equivalence record.
 
 from __future__ import annotations
 
-import pytest
 from deriva.bag.anchors import RIDAnchor
 from deriva.bag.traversal import FKTraversalPolicy, VocabExport
 
 from deriva_ml.dataset.bag_builder import DatasetBagBuilder
+from tests.helpers.datasets import list_datasets
+
+# Every test only reads: the module shares one ``demo_catalog_ro``, and the
+# dataset under test is the demo top dataset.
 
 # ---------------------------------------------------------------------------
 # Spec smoke tests — confirm the new spec generator is callable
@@ -45,13 +48,10 @@ class TestSpecSmoke:
     failure.
     """
 
-    def test_spec_runs_without_error(self, catalog_with_datasets) -> None:
+    def test_spec_runs_without_error(self, demo_catalog_ro) -> None:
         """``generate_dataset_download_spec`` produces a dict with the right keys."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
 
         spec = DatasetBagBuilder(ml_instance=ml).generate_dataset_download_spec(dataset)
         assert "env" in spec
@@ -61,7 +61,7 @@ class TestSpecSmoke:
         assert spec["env"]["RID"] == "{RID}"
         assert "query_processors" in spec["catalog"]
 
-    def test_spec_emits_format_b_rid_set_processors(self, catalog_with_datasets) -> None:
+    def test_spec_emits_format_b_rid_set_processors(self, demo_catalog_ro) -> None:
         """``generate_dataset_download_spec`` emits Format-B rid-set processors.
 
         Issue #305: the MINID / server-export download spec must match
@@ -84,11 +84,8 @@ class TestSpecSmoke:
         exists, and **every non-vocab-full csv processor is a rid-set
         processor** — no non-vocab FK-path ``query_path`` survives.
         """
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
 
         spec = DatasetBagBuilder(ml_instance=ml).generate_dataset_download_spec(dataset)
 
@@ -119,9 +116,9 @@ class TestSpecSmoke:
             entity_tail = query_path[len("/entity/") :]
             assert "/" not in entity_tail, f"csv processor carries a Format-A FK-path query_path: {params!r}"
 
-    def test_annotations_run_without_error(self, catalog_with_datasets) -> None:
+    def test_annotations_run_without_error(self, demo_catalog_ro) -> None:
         """``generate_dataset_download_annotations`` produces a dict with the right keys."""
-        ml, _ = catalog_with_datasets
+        ml = demo_catalog_ro.ml
         ann = DatasetBagBuilder(ml_instance=ml).generate_dataset_download_annotations()
         from deriva.core.utils.core_utils import tag as deriva_tags
 
@@ -129,13 +126,10 @@ class TestSpecSmoke:
         assert deriva_tags.visible_foreign_keys in ann
         assert deriva_tags.export_2019 in ann
 
-    def test_aggregate_queries_runs_without_error(self, catalog_with_datasets) -> None:
+    def test_aggregate_queries_runs_without_error(self, demo_catalog_ro) -> None:
         """``aggregate_queries`` produces a non-empty dict for a real dataset."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
         result = DatasetBagBuilder(ml_instance=ml).aggregate_queries(dataset)
         # Should produce at least one entry for the Dataset table.
         assert "Dataset" in result
@@ -160,24 +154,12 @@ class TestAnchorsAndPolicy:
     from here.
     """
 
-    def test_anchors_for_dataset_no_children(self, catalog_with_datasets) -> None:
+    def test_anchors_for_dataset_no_children(self, demo_catalog_ro) -> None:
         """A dataset with no nested children yields a single anchor."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        # Pick the first dataset that has no children; if all
-        # datasets in the fixture have children, skip.
-        candidate = None
-        for ds_row in datasets:
-            ds = ml.lookup_dataset(ds_row.dataset_rid)
-            if not list(ds.list_dataset_children()):
-                candidate = ds
-                break
-        if candidate is None:
-            pytest.skip(
-                "Need a dataset with no children to test the single-anchor path; fixture has only nested datasets."
-            )
+        ml = demo_catalog_ro.ml
+        leaves = [d for d in list_datasets(demo_catalog_ro.dataset_description) if not d.members.get("Dataset")]
+        assert leaves, "the demo datasets include leaf datasets with no nested children"
+        candidate = leaves[0].dataset
 
         builder = DatasetBagBuilder(ml_instance=ml)
         anchors = builder.anchors_for(candidate)
@@ -187,49 +169,37 @@ class TestAnchorsAndPolicy:
         assert anchor.table == "Dataset"
         assert anchor.rids == [candidate.dataset_rid]
 
-    def test_build_policy_default(self, catalog_with_datasets) -> None:
+    def test_build_policy_default(self, demo_catalog_ro) -> None:
         """Default policy enables full-vocab export."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
         builder = DatasetBagBuilder(ml_instance=ml)
         policy = builder.build_policy(dataset)
         assert isinstance(policy, FKTraversalPolicy)
         assert policy.vocab_export is VocabExport.FULL
 
-    def test_build_policy_respects_vocab_export_override(self, catalog_with_datasets) -> None:
+    def test_build_policy_respects_vocab_export_override(self, demo_catalog_ro) -> None:
         """``vocab_export=REFERENCED_ONLY`` flows through to the policy."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
         builder = DatasetBagBuilder(ml_instance=ml)
         policy = builder.build_policy(dataset, vocab_export=VocabExport.REFERENCED_ONLY)
         assert policy.vocab_export is VocabExport.REFERENCED_ONLY
 
-    def test_build_policy_marks_execution_workflow_terminal(self, catalog_with_datasets) -> None:
+    def test_build_policy_marks_execution_workflow_terminal(self, demo_catalog_ro) -> None:
         """Execution and Workflow are terminal so the walk doesn't fan
         out across the catalog provenance graph (the 2-277G 18-min hang)."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
         builder = DatasetBagBuilder(ml_instance=ml)
         policy = builder.build_policy(dataset)
         assert ("deriva-ml", "Execution") in policy.terminal_tables
         assert ("deriva-ml", "Workflow") in policy.terminal_tables
 
-    def test_build_policy_includes_user_exclude_tables(self, catalog_with_datasets) -> None:
+    def test_build_policy_includes_user_exclude_tables(self, demo_catalog_ro) -> None:
         """User-supplied ``exclude_tables`` make it into the policy."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
 
         # Pick a real table from the catalog so the exclusion is
         # actually applied (the schema lookup needs to resolve it).
@@ -244,15 +214,12 @@ class TestAnchorsAndPolicy:
         # it in.
         assert any(table_name == "Dataset" for _schema, table_name in policy.exclude_tables)
 
-    def test_walk_excludes_execution_asset_closure(self, catalog_with_datasets) -> None:
+    def test_walk_excludes_execution_asset_closure(self, demo_catalog_ro) -> None:
         """With Execution terminal, aggregate_queries reaches Execution
         (provenance link) and member/feature tables, but NOT the
         Execution_Asset closure the inbound fan-out used to pull in."""
-        ml, _ = catalog_with_datasets
-        datasets = list(ml.find_datasets())
-        if not datasets:
-            pytest.skip("Need at least one dataset.")
-        dataset = ml.lookup_dataset(datasets[0].dataset_rid)
+        ml = demo_catalog_ro.ml
+        dataset = demo_catalog_ro.dataset_description.dataset
         reached = set(DatasetBagBuilder(ml_instance=ml).aggregate_queries(dataset))
 
         # Provenance link kept:

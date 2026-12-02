@@ -10,17 +10,22 @@ features reference tables through their association table's FKs
 
 import pytest
 
+from deriva_ml import DerivaMLException
+
 
 @pytest.fixture
-def impact_ml(catalog_manager, tmp_path):
-    """A DerivaML over the WITH_DATASETS catalog state.
+def impact_ml(demo_catalog_ro):
+    """A DerivaML over the shared read-only ``demo`` catalog.
 
-    ensure_datasets seeds datasets with Image + Subject members AND the
-    demo features (Execution_Image_BoundingBox / _Quality,
-    Execution_Subject_Health), giving a realistic reference graph.
+    The demo state seeds datasets with Image + Subject members AND the demo
+    features (Execution_Image_BoundingBox / _Quality,
+    Execution_Subject_Health), giving a realistic reference graph. Tests that
+    modify the catalog (the soft-delete tests) take ``demo_catalog`` instead.
+
+    Returns:
+        The shared catalog's ``DerivaML``.
     """
-    ml, _desc = catalog_manager.ensure_datasets(tmp_path)
-    return ml
+    return demo_catalog_ro.ml
 
 
 class TestFindDatasetsReferencing:
@@ -68,21 +73,17 @@ class TestFindDatasetsReferencing:
         ds_table.update([{"RID": victim, "Deleted": True}])
 
         # Sanity: it is now soft-deleted (lookup_dataset refuses it by default).
-        from deriva_ml import DerivaMLException
-
-        try:
+        with pytest.raises(DerivaMLException):
             impact_ml.lookup_dataset(victim)
-            raise AssertionError("victim should be soft-deleted (lookup_dataset should refuse it)")
-        except DerivaMLException:
-            pass
         return victim
 
-    def test_soft_deleted_datasets_excluded_by_default(self, impact_ml):
+    def test_soft_deleted_datasets_excluded_by_default(self, demo_catalog):
         """A soft-deleted dataset must NOT appear in the default result — it
         agrees with find_datasets / lookup_dataset, which default-exclude
         deleted datasets. Junction rows persist after a soft delete, so the
         association-only query would otherwise leak the deleted dataset (#355).
         """
+        impact_ml = demo_catalog.ml
         victim = self._soft_delete_an_image_dataset(impact_ml)
 
         # Default: the soft-deleted dataset is gone; the surface now agrees
@@ -90,10 +91,11 @@ class TestFindDatasetsReferencing:
         default_rids = {r.dataset_rid for r in impact_ml.find_datasets_referencing("Image")}
         assert victim not in default_rids, "soft-deleted dataset must be excluded by default"
 
-    def test_soft_deleted_datasets_included_with_flag(self, impact_ml):
+    def test_soft_deleted_datasets_included_with_flag(self, demo_catalog):
         """``deleted=True`` opts back into soft-deleted datasets — the
         impact-analysis 'what still references this row, even in tombstoned
         datasets' use case."""
+        impact_ml = demo_catalog.ml
         victim = self._soft_delete_an_image_dataset(impact_ml)
 
         with_deleted = {r.dataset_rid for r in impact_ml.find_datasets_referencing("Image", deleted=True)}

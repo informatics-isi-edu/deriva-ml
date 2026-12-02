@@ -1,35 +1,28 @@
-"""
-Tests for dataset functionality.
-"""
+"""Tests for dataset creation, structure, membership and deletion.
 
-from pprint import pformat
+Readers share one ``demo_catalog_ro``; every test that writes gets its own
+``empty_ml`` (or ``demo_catalog``).
+"""
 
 import pytest
-
-try:
-    from icecream import ic
-except ImportError:
-    ic = lambda *a, **kw: None
 
 from deriva_ml import (
     BuiltinTypes,
     ColumnDefinition,
-    DerivaML,
     MLVocab,
     TableDefinition,
 )
 from deriva_ml.core.exceptions import DerivaMLException
-from deriva_ml.dataset.aux_classes import DatasetSpec
+from deriva_ml.dataset.aux_classes import VersionPart
 from deriva_ml.dataset.bag_builder import DatasetBagBuilder
 from deriva_ml.demo_catalog import DatasetDescription
 from deriva_ml.execution.execution import ExecutionConfiguration
+from tests.helpers.datasets import collect_rids, list_datasets
 
 
 class TestDataset:
-    def test_dataset_elements(self, deriva_catalog, tmp_path):
-        ml_instance = DerivaML(
-            deriva_catalog.hostname, deriva_catalog.catalog_id, working_dir=tmp_path, use_minid=False
-        )
+    def test_dataset_elements(self, empty_ml):
+        ml_instance = empty_ml
         _test_table = ml_instance.model.create_table(
             TableDefinition(
                 name="TestTable",
@@ -52,12 +45,9 @@ class TestDataset:
             assert dataset.dataset_types == []
             assert empty_ml.lookup_dataset(dataset.dataset_rid).description == f"untyped {dataset_types!r}"
 
-    def test_dataset_creation(self, deriva_catalog, tmp_path):
+    def test_dataset_creation(self, empty_ml):
         """Test dataset creation and modification."""
-
-        ml_instance = DerivaML(
-            deriva_catalog.hostname, deriva_catalog.catalog_id, working_dir=tmp_path, use_minid=False
-        )
+        ml_instance = empty_ml
 
         # Find existing datasets for reference
         existing = list(ml_instance.find_datasets())
@@ -88,7 +78,7 @@ class TestDataset:
         assert new_dataset.description == "Dataset for testing"
         assert new_dataset.dataset_types == ["Testing"]
 
-    def test_dataset_description_setter_writes_to_catalog(self, deriva_catalog, tmp_path):
+    def test_dataset_description_setter_writes_to_catalog(self, empty_ml):
         """``dataset.description = "new"`` writes through to the catalog row.
 
         Pins the issue #70 contract: Asset and Dataset now have
@@ -97,12 +87,7 @@ class TestDataset:
         only update the in-memory attribute; the catalog row
         was unchanged.
         """
-        ml_instance = DerivaML(
-            deriva_catalog.hostname,
-            deriva_catalog.catalog_id,
-            working_dir=tmp_path,
-            use_minid=False,
-        )
+        ml_instance = empty_ml
         ml_instance.add_term(MLVocab.dataset_type, "Testing", description="A test dataset", exists_ok=True)
         ml_instance.add_term(MLVocab.workflow_type, "Manual Workflow", description="A manual workflow", exists_ok=True)
         workflow = ml_instance.create_workflow(
@@ -126,14 +111,10 @@ class TestDataset:
         refreshed = ml_instance.lookup_dataset(dataset.dataset_rid)
         assert refreshed.description == new_desc
 
-    def test_nested_datasets(self, dataset_test, tmp_path):
-        """Test finding datasets."""
-        # Find all datasets
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dset_description = dataset_test.dataset_description
-        reference_datasets = {ds.dataset.dataset_rid for ds in dataset_test.list_datasets(dset_description)}
+    def test_nested_datasets(self, demo_catalog_ro):
+        """Parent/child links in the catalog match the demo dataset tree."""
+        dset_description = demo_catalog_ro.dataset_description
+        reference_datasets = {ds.dataset.dataset_rid for ds in list_datasets(dset_description)}
         # Now check top level nesting
         child_rids = set(ds.dataset_rid for ds in dset_description.dataset.list_dataset_children())
         assert set(dset_description.member_rids["Dataset"]) == child_rids
@@ -160,8 +141,8 @@ class TestDataset:
 
         check_relationships(dset_description)
 
-    def test_dataset_add_delete(self, test_ml):
-        ml_instance = test_ml
+    def test_dataset_add_delete(self, empty_ml):
+        ml_instance = empty_ml
         type_rid = ml_instance.add_term("Dataset_Type", "TestSet", description="A test")
         ml_instance.add_term(MLVocab.workflow_type, "Manual Workflow", description="A manual workflow")
 
@@ -183,25 +164,11 @@ class TestDataset:
         assert len(ml_instance.find_datasets()) == 0
         assert len(ml_instance.find_datasets(deleted=True)) == 1
 
-    def test_dataset_spec(self):
-        """Test DatasetSpec creation and validation."""
-        # Create with required fields
-        spec = DatasetSpec(rid="1234", version="1.0.0")
-        assert spec.rid == "1234"
-        assert str(spec.version) == "1.0.0"
-        assert spec.materialize  # Default value
-
-        # Create with all fields
-        spec = DatasetSpec(rid="1234", version="1.0.0", materialize=True)
-        assert spec.materialize
-
-    def test_dataset_members(self, dataset_test, tmp_path):
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+    def test_dataset_members(self, demo_catalog_ro):
+        ml_instance = demo_catalog_ro.ml
+        dataset_description = demo_catalog_ro.dataset_description
         catalog_datasets = ml_instance.find_datasets()
-        reference_datasets = dataset_test.list_datasets(dataset_description)
+        reference_datasets = list_datasets(dataset_description)
         assert len(list(catalog_datasets)) == len(reference_datasets)
 
         assert DatasetBagBuilder(ml_instance=ml_instance, s3_bucket=ml_instance.s3_bucket)._dataset_nesting_depth() == 2
@@ -215,7 +182,7 @@ class TestDataset:
                 assert set(dataset.member_rids.get(member_type, set())) == set(member_rids)
 
         for dataset in reference_datasets:
-            reference_members = dataset_test.collect_rids(dataset)
+            reference_members = collect_rids(dataset)
             member_rids = {dataset.dataset.dataset_rid}
             for member_type, dataset_members in dataset.dataset.list_dataset_members(recurse=True).items():
                 if member_type == "File":
@@ -223,8 +190,8 @@ class TestDataset:
                 member_rids |= {e["RID"] for e in dataset_members}
             assert reference_members == member_rids
 
-    def test_dataset_execution(self, test_ml):
-        ml_instance = test_ml
+    def test_dataset_execution(self, empty_ml):
+        ml_instance = empty_ml
         ml_instance.model.create_table(
             TableDefinition(
                 name="TestTableExecution",
@@ -259,7 +226,7 @@ class TestDataset:
         history = dataset.dataset_history()
         assert manual_execution.execution_rid == history[0].execution_rid
 
-    def test_delete_dataset_members_lands_on_dev(self, test_ml):
+    def test_delete_dataset_members_lands_on_dev(self, empty_ml):
         """Test that delete_dataset_members flips the dataset to a dev version.
 
         Per ADR-0003 / PR 4: every mutation lands on dev; release is the
@@ -270,7 +237,7 @@ class TestDataset:
         2. The description is recorded on the dev row
         3. The members are actually removed
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
 
         # Create test table and add data
         ml_instance.model.create_table(
@@ -304,8 +271,6 @@ class TestDataset:
         # a released version" path. Without this, the test would
         # observe dev2 (1 from add, 1 from delete) — see ADR-0003 on
         # per-call dev increments.
-        from deriva_ml.dataset.aux_classes import VersionPart
-
         dataset.release(bump=VersionPart.minor, description="Released after seed")
 
         # Get initial version (now a released label).
@@ -332,7 +297,7 @@ class TestDataset:
         for rid in rids_to_delete:
             assert rid not in remaining_rids
 
-    def test_delete_dataset_with_nested_children(self, test_ml):
+    def test_delete_dataset_with_nested_children(self, empty_ml):
         """Test that delete_dataset works correctly with nested datasets.
 
         This test verifies:
@@ -340,7 +305,7 @@ class TestDataset:
         2. The parent and all children are marked as deleted
         3. RID extraction from Dataset objects works correctly
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
 
         # Create workflow types and dataset types
         ml_instance.add_term(MLVocab.workflow_type, "Test Workflow", description="For testing")
@@ -390,13 +355,13 @@ class TestDataset:
         assert child1.dataset_rid in deleted_rids
         assert child2.dataset_rid in deleted_rids
 
-    def test_delete_dataset_cascade_preserves_non_children(self, test_ml):
+    def test_delete_dataset_cascade_preserves_non_children(self, empty_ml):
         """Test that delete_dataset with recurse=True only deletes actual children.
 
         This verifies that datasets that are not children of the target
         are not accidentally deleted.
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
 
         # Setup
         ml_instance.add_term(MLVocab.workflow_type, "Test Workflow", description="For testing")
@@ -425,7 +390,7 @@ class TestDataset:
         assert len(remaining) == 1
         assert remaining[0].dataset_rid == ds3.dataset_rid
 
-    def test_dataset_list_executions(self, test_ml):
+    def test_dataset_list_executions(self, empty_ml):
         """``Dataset.list_executions`` returns input (consumer) executions only.
 
         Authorship-canonical model: ``Dataset.list_executions`` reads the
@@ -434,7 +399,7 @@ class TestDataset:
         does NOT return the pure producer (whose output edge lives in
         ``Dataset_Version.Execution``).
         """
-        ml_instance = test_ml
+        ml_instance = empty_ml
 
         # Add required vocabulary terms
         ml_instance.add_term(MLVocab.workflow_type, "Test Workflow", description="Test workflow")
@@ -464,7 +429,7 @@ class TestDataset:
         assert execution2.execution_rid in execution_rids
         assert execution1.execution_rid not in execution_rids
 
-    def test_add_dataset_members_rejects_self_reference_cycle(self, dataset_test, tmp_path):
+    def test_add_dataset_members_rejects_self_reference_cycle(self, demo_catalog_ro):
         """Adding a dataset as a member of itself raises a cycle exception.
 
         Regression test for ``add_dataset_members``'s
@@ -475,7 +440,7 @@ class TestDataset:
         Dataset-RID cycle. Self-reference is the minimum-viable
         cycle case; this test exercises it.
         """
-        dset_description = dataset_test.dataset_description
+        dset_description = demo_catalog_ro.dataset_description
         parent = dset_description.dataset
 
         with pytest.raises(DerivaMLException, match=r"cycle"):
@@ -484,7 +449,7 @@ class TestDataset:
                 description="self-reference must be refused",
             )
 
-    def test_add_dataset_members_rejects_descendant_cycle(self, dataset_test, tmp_path):
+    def test_add_dataset_members_rejects_descendant_cycle(self, demo_catalog_ro):
         """Adding a transitive descendant (grandchild) as a nested member raises.
 
         Stricter than self-reference: the rebuilt cycle check
@@ -502,7 +467,7 @@ class TestDataset:
         check was the broken character-set match. Post-fix it
         raises ``DerivaMLException`` with a cycle message.
         """
-        dset_description = dataset_test.dataset_description
+        dset_description = demo_catalog_ro.dataset_description
         parent = dset_description.dataset
 
         # Direct children (not useful — they're already members,
@@ -513,8 +478,7 @@ class TestDataset:
         all_descendants = parent.list_dataset_children(recurse=True)
         # Grandchildren = descendants minus direct children.
         grandchildren = [d for d in all_descendants if d.dataset_rid not in direct_children_rids]
-        if not grandchildren:
-            pytest.skip("Fixture has no grandchild datasets to exercise the cycle path.")
+        assert grandchildren, "demo datasets have grandchildren; the cycle path needs one"
 
         grandchild_rid = grandchildren[0].dataset_rid
 
@@ -523,3 +487,56 @@ class TestDataset:
                 members=[grandchild_rid],
                 description="grandchild descendant must be refused as cycle",
             )
+
+    def test_dataset_find(self, demo_catalog_ro):
+        """``find_datasets`` returns exactly the demo tree, and every type is a real term."""
+        ml_instance = demo_catalog_ro.ml
+        reference_datasets = {ds.dataset.dataset_rid for ds in list_datasets(demo_catalog_ro.dataset_description)}
+        found = list(ml_instance.find_datasets())
+        assert reference_datasets == {ds.dataset_rid for ds in found}
+
+        for ds in found:
+            for t in ds.dataset_types:
+                assert ml_instance.lookup_term(MLVocab.dataset_type, t) is not None
+
+    def test_dataset_type_manipulation(self, empty_ml):
+        """Test adding and removing dataset types."""
+        ml_instance = empty_ml
+        ml_instance.add_term("Dataset_Type", "TypeA", description="Type A")
+        ml_instance.add_term("Dataset_Type", "TypeB", description="Type B")
+        ml_instance.add_term("Dataset_Type", "TypeC", description="Type C")
+        ml_instance.add_term(MLVocab.workflow_type, "Manual Workflow", description="A manual workflow")
+
+        workflow = ml_instance.create_workflow(
+            name="Test Workflow",
+            workflow_type="Manual Workflow",
+            description="Workflow for testing",
+        )
+        execution = ml_instance.create_execution(
+            ExecutionConfiguration(description="Test Execution", workflow=workflow)
+        )
+
+        dataset = execution.create_dataset(dataset_types=["TypeA"], description="Test dataset")
+        assert dataset.dataset_types == ["TypeA"]
+
+        dataset.add_dataset_type("TypeB")
+        assert set(dataset.dataset_types) == {"TypeA", "TypeB"}
+
+        # Adding the same type again is a no-op.
+        dataset.add_dataset_type("TypeA")
+        assert set(dataset.dataset_types) == {"TypeA", "TypeB"}
+
+        # One new, one existing.
+        dataset.add_dataset_types(["TypeB", "TypeC"])
+        assert set(dataset.dataset_types) == {"TypeA", "TypeB", "TypeC"}
+
+        dataset.remove_dataset_type("TypeB")
+        assert set(dataset.dataset_types) == {"TypeA", "TypeC"}
+
+        # Removing it again is a no-op.
+        dataset.remove_dataset_type("TypeB")
+        assert set(dataset.dataset_types) == {"TypeA", "TypeC"}
+
+        # Changes persist across a fresh lookup.
+        dataset2 = ml_instance.lookup_dataset(dataset.dataset_rid)
+        assert set(dataset2.dataset_types) == {"TypeA", "TypeC"}
