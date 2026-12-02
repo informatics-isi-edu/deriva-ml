@@ -84,7 +84,7 @@ The first four items below fail even with no catalog:
   the `reachability_concurrency` kwarg added by the perf PRs (#391–#395).
 - `tests/test_restructure_assets.py::test_missing_file_skipped` — MagicMock path
   leaks into a real `symlink`.
-- `tests/execution/test_workflow_from_catalog.py::test_fresh_workflow_still_derives`
+- `tests/unit/execution/test_workflow_from_catalog.py::test_fresh_workflow_still_derives`
   fails with `DID NOT RAISE` under the documented `DERIVA_ML_ALLOW_DIRTY=true`.
   Its fixture clears the other environment escape hatches but not that one.
 - `tests/core/test_file.py::TestFiles` is a setup helper whose `Test*` name
@@ -99,10 +99,10 @@ The first four items below fail even with no catalog:
   expects no input assets, but provenance enforcement now links the
   unknown-provenance `File` sentinel as an explicit Input. Same root cause as the
   previous item: tests written before the sentinels.
-- `tests/execution/test_execution.py::TestWorkflow::test_workflow_creation_script`
+- `tests/integration/execution/test_execution.py::TestWorkflow::test_workflow_creation_script`
   and `::test_workflow_creation_notebook` expect zero workflows before creating
   one; the sentinel workflow makes it one. Same root cause.
-- `tests/execution/test_provenance_contract.py::test_F4_producerless_artifact_attributes_to_unknown_execution`
+- `tests/integration/execution/test_provenance_contract.py::test_F4_producerless_artifact_attributes_to_unknown_execution`
   expects `lookup_lineage(...).lineage.execution` to be the sentinel. Since the
   dataset-origin design (#367/#368), a sentinel origin is reported as
   attribution on the root descriptor (`root.producing_execution` is the

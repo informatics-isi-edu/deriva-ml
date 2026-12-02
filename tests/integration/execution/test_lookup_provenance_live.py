@@ -6,7 +6,7 @@ than the one a dataset was already scanned at, the dataset must be
 RESCANNED at the new maximum, and the previous as-of view (arcs **and**
 gaps) must be REPLACED rather than kept alongside.
 
-``tests/execution/test_lookup_provenance_unit.py`` pins this against a
+``tests/unit/execution/test_lookup_provenance_unit.py`` pins this against a
 fake catalog. This module is the live counterpart: the same shape built
 with real vocabularies, features, feature values, dataset versions and
 ``Dataset_Execution`` input pins on a real Deriva catalog, so the rescan

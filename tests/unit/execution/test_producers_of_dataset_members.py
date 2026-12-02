@@ -3,7 +3,7 @@
 Mocks ``lookup_dataset`` and the per-table association fetch so the helper's
 discover-associations → distinct-producers logic is exercised offline. The
 server-side join query path is covered by the live test in
-``tests/execution/test_lookup_lineage_live.py``.
+``tests/integration/execution/test_lookup_lineage_live.py``.
 """
 
 from __future__ import annotations

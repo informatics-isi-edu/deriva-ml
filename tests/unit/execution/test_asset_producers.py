@@ -1,7 +1,7 @@
 """Unit tests for ``ExecutionMixin._producers_of_asset`` / ``_producer_of_asset``.
 
 Mocks ``self.model.find_association`` and ``self.pathBuilder()`` in the same
-style as ``tests/execution/test_producers_of_dataset_members.py``
+style as ``tests/unit/execution/test_producers_of_dataset_members.py``
 (``_distinct_member_output_producers`` join-shape tests): an
 ``ExecutionMixin.__new__`` instance wired with a ``MagicMock`` model and a
 chainable ``pathBuilder()`` mock, exercising the real association-fetch

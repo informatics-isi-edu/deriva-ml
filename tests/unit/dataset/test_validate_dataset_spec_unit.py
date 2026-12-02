@@ -138,7 +138,7 @@ class _StubPathBuilder:
 class _FakeML(DatasetMixin):
     """Bare DatasetMixin host that scripts the primitives the validation
     methods depend on. Mirrors the ``_FakeML`` pattern used by the lookup_lineage
-    unit tests in ``tests/execution/test_lookup_lineage_unit.py``.
+    unit tests in ``tests/unit/execution/test_lookup_lineage_unit.py``.
     """
 
     ml_schema = "deriva-ml"

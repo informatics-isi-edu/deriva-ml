@@ -12,7 +12,7 @@ Regenerating goldens (pre-refactor only — regenerating after a behavior
 change defeats the whole point of a regression gate)::
 
     UPDATE_LINEAGE_GOLDENS=1 DERIVA_ML_ALLOW_DIRTY=true uv run pytest \\
-        tests/execution/test_lineage_goldens.py -q -p no:randomly
+        tests/unit/execution/test_lineage_goldens.py -q -p no:randomly
 
 Then re-run WITHOUT the env var to confirm the freshly written goldens
 byte-match a second independent run.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.execution.test_lookup_lineage_unit import (
+from tests.unit.execution.test_lookup_lineage_unit import (
     _FakeML,
     _StubDataset,
     _StubWorkflow,

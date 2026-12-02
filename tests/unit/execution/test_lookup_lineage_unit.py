@@ -6,7 +6,7 @@ These tests mock the catalog-touching primitives (``resolve_rid``,
 detection, depth/cycle/cap behavior, and Pydantic round-tripping.
 
 A live-catalog smoke test lives in
-``tests/execution/test_lookup_lineage_live.py`` and is gated on
+``tests/integration/execution/test_lookup_lineage_live.py`` and is gated on
 ``DERIVA_HOST``.
 
 Note on test RIDs: the ``RID`` Pydantic type validates against

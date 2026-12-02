@@ -324,7 +324,7 @@ class TestRunModelDescriptionFromOverrides:
     """run_model must compose Execution.description from Hydra overrides.
 
     Symmetric with run_notebook (see
-    tests/execution/test_base_config.py::TestRunNotebookDescriptionFromResolvedConfig):
+    tests/unit/execution/test_base_config.py::TestRunNotebookDescriptionFromResolvedConfig):
     the sister entry point already composes a description with an
     ``[overrides: ...]`` clause via ``_format_description_with_overrides``, so
     a sweep that differs only in a group or parameter override is

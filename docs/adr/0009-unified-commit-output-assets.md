@@ -187,7 +187,7 @@ session.
   `upload_outputs` skipping descriptions) cannot exist under the
   new surface — there is no code path that does the work
   without the lifecycle bracket.
-- New test surface (`tests/execution/test_commit_lifecycle.py`)
+- New test surface (`tests/integration/execution/test_commit_lifecycle.py`)
   asserts the three callers (inline, post-resume, CLI) all
   produce identical end state. Pins the unification in CI.
 - Method name self-documents the Asset_Role contract.
@@ -278,7 +278,7 @@ version number; consumers must read them before upgrading.
 ## References
 
 - Release notes for v1.39.0 — migration table.
-- `tests/execution/test_commit_lifecycle.py` — the contract test.
+- `tests/integration/execution/test_commit_lifecycle.py` — the contract test.
 - `docs/user-guide/executions.md` §"Committing output assets" —
   user-facing documentation of the unified surface.
 - ADR-0006 (`bag-oriented-data-movement`) — the underlying

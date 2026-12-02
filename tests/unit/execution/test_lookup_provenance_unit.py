@@ -48,7 +48,7 @@ from deriva_ml.execution.provenance import (
     ProvenanceClosure,
 )
 from deriva_ml.feature import FeatureProducerRecord
-from tests.execution.test_lookup_lineage_unit import (
+from tests.unit.execution.test_lookup_lineage_unit import (
     _FakeML,
     _StubAsset,
     _StubDataset,
@@ -2449,7 +2449,7 @@ def test_parallel_round_result_is_order_independent():
     lexicographically-first dataset the slow one) is byte-identical."""
     import time
 
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     def build(slow_dataset_index: int):
         ml = _FakeML()
@@ -2991,7 +2991,7 @@ def test_shuffled_insertion_order_yields_byte_identical_closure():
     including the shared dataset walked at TWO versions inserted in
     reverse — produces byte-identical ``model_dump()`` output. This is
     ``ClosureBuilder.finalize()``'s determinism contract (spec §4)."""
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_forward, root_forward, kwargs_forward = _shuffled_determinism_scenario(reversed_order=False)
     ml_reversed, root_reversed, kwargs_reversed = _shuffled_determinism_scenario(reversed_order=True)
@@ -3393,7 +3393,7 @@ def test_parallel_expansion_matches_sequential_byte_for_byte():
     asserted independently below, not against a captured snapshot of the old
     implementation.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_sequential, root_sequential, expected = _multi_level_chain_scenario()
     ml_parallel, root_parallel, _ = _multi_level_chain_scenario()
@@ -3470,7 +3470,7 @@ def test_worker_count_one_equals_default_byte_for_byte(monkeypatch):
     walk talks to the catalog, never WHAT it finds, so if these two ever
     diverge the concurrency has leaked into the semantics.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_default, root_default, _ = _multi_level_chain_scenario()
     ml_default.enable_parallel_expansion(True)
@@ -3505,7 +3505,7 @@ def test_frontier_honors_the_remaining_execution_budget():
     ``traversal_complete``, and the absence of false ``unresolved_rid``
     gaps — is unaffected either way, and that is what this pins.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     cap = 4
     ml_sequential, root_sequential, expected = _multi_level_chain_scenario()
@@ -3605,7 +3605,7 @@ def test_parallel_expansion_preserves_shuffled_determinism():
     byte-identical under concurrent expansion — including across a shuffled
     construction order, which is what makes it a real determinism pin rather
     than a same-input repeat."""
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_forward, root_forward, kwargs_forward = _shuffled_determinism_scenario(reversed_order=False)
     ml_reversed, root_reversed, kwargs_reversed = _shuffled_determinism_scenario(reversed_order=True)
@@ -3638,7 +3638,7 @@ def test_prefetch_bridge_works_inside_a_running_event_loop():
     """
     import asyncio
 
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_direct, root_direct, _ = _multi_level_chain_scenario()
     ml_direct.enable_parallel_expansion(True)
@@ -3872,7 +3872,7 @@ def test_read_failures_classify_identically_parallel_and_sequential(error, degra
       — a walk must not silently swallow an unexpected failure just because
       it happened on a worker.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     def _build(parallel: bool):
         ml, root, _ = _multi_level_chain_scenario()
@@ -4145,7 +4145,7 @@ def test_workers_one_serializes_binding_scans_too(monkeypatch):
     that the closure is byte-identical and that no handle is ever shared
     (trivially true when nothing runs concurrently).
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_default, root_default, _ = _many_scanned_datasets_scenario(count=8)
     ml_default.enable_parallel_expansion(True)
@@ -4511,7 +4511,7 @@ def test_batched_closure_is_byte_identical_to_the_per_node_closure():
     subclass hits), so this compares two genuinely different read
     implementations over the same scripted catalog.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_batched, root_batched, _ = _wide_consumer_frontier(width=6)
     ml_per_node, root_per_node, _ = _wide_consumer_frontier(width=6)
@@ -4534,7 +4534,7 @@ def test_batched_closure_equals_the_workers_one_closure(monkeypatch):
     The batched path's only concurrency is the member-scan round, so the
     sequential-equivalence control has to keep working across it.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_default, root_default, _ = _wide_consumer_frontier(width=6)
     ml_default.enable_parallel_expansion(True)
@@ -4772,7 +4772,7 @@ def test_pooled_dataset_legs_equal_the_sequential_legs(monkeypatch):
     sequential-equivalence control for this leg, not just for expansion and
     scans.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_pooled, root_pooled, _ = _many_walked_pins_scenario(count=12)
     ml_pooled.enable_parallel_expansion(True)
@@ -4804,7 +4804,7 @@ def test_pooled_dataset_legs_equal_the_unprefetched_legs():
     dataset-leg test.
     """
     from deriva_ml.core.mixins._provenance_engine import WalkEngine
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_prefetched, root_prefetched, _ = _many_walked_pins_scenario(count=8)
     prefetched = _canonical(ml_prefetched.lookup_provenance(root_prefetched).model_dump(mode="json"))
@@ -5295,7 +5295,7 @@ def test_capped_dataset_walk_is_identical_with_and_without_the_leg_prefetch():
     closure with the prefetch disabled entirely.
     """
     from deriva_ml.core.mixins._provenance_engine import WalkEngine
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_prefetched, root_prefetched, _ = _many_walked_pins_scenario(count=12)
     prefetched = ml_prefetched.lookup_provenance(root_prefetched, max_executions=3)
@@ -5449,7 +5449,7 @@ def test_batch_read_failure_falls_back_to_per_node_reads():
     Mutation-verified: removing the guard propagates the exception out of
     ``lookup_provenance``.
     """
-    from tests.execution.test_lineage_goldens import _canonical
+    from tests.unit.execution.test_lineage_goldens import _canonical
 
     ml_failing, root_failing, _ = _wide_consumer_frontier(width=3)
     ml_failing.set_batch_failure("_execution_records_batch", DerivaMLException("scripted batch outage"))
