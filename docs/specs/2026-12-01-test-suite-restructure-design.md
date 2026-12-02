@@ -677,10 +677,16 @@ Each step is its own PR, and the suite stays green between steps.
    *Progress:* `dataset` is done (one PR per area from here on): 43.6 →
    11.3 min live, 298 integration + 300 unit tests, no statement coverage lost
    (one line restored by hand), 346 newly reached. Interrupted sessions'
-   leftovers are now purged by PID at the next session start. Still to do:
-   `execution`, `feature`, `model`, `core`, `schema`, `catalog`,
-   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top level,
-   and the schema regeneration.
+   leftovers are now purged by PID at the next session start.
+   `execution` is done: 8.1 → 4.9 min (unit + live), 115 integration + 711
+   unit tests, every test runs (four always-skipping tests fixed), lineage
+   goldens retired, no statement coverage lost (28 restored by hand after a
+   line-mapped diff). Deferred: reorganising `test_lookup_provenance_unit`
+   into one parametrised read-mode matrix; moving
+   `test_bag_loader_path_builder_refresh` upstream to deriva-py. Still to
+   do: `feature`, `model`, `core`, `schema`, `catalog`, `experiment`,
+   `asset`, `cli`, `config`, `local_db`, `tools`, top level, and the
+   schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
