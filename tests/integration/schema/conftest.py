@@ -1,48 +1,51 @@
-"""Shared fixtures for ``tests/schema/``.
+"""Shared fixtures for ``tests/integration/schema/``.
 
-The schema tests that assert on the *generated* catalog model (FK
-conventions, ACL bindings, the Dataset_Execution version FK) need a live
-catalog produced by ``create_ml_catalog`` — the same mechanism the existing
-integration tests in this directory already use (see
-``test_vocab_fk_convention.py``).
-
-These fixtures create that catalog once per session and hand back the
-introspected model + the ML schema name, deleting the catalog on teardown.
-They are session-scoped because catalog creation is the slow part (~15s) and
-the model is read-only for these assertions.
+The read-only model assertions (FK conventions, the Dataset_Execution version
+FK, the Directory_Dataset table) look at the schema ``create_ml_catalog``
+generates. The ``empty`` ground state is exactly that, so they read a shared
+copy of it instead of creating a catalog of their own.
 """
 
 from __future__ import annotations
 
-import os
+from collections.abc import Iterator
 
 import pytest
 
+from tests.integration.ground_states import CatalogLease, GroundStates
 
-@pytest.fixture(scope="session")
-def _schema_catalog():
-    """Create one fresh DerivaML catalog for the schema test session.
 
-    Yields the ``ErmrestCatalog`` and deletes it on teardown. Mirrors the
-    create/introspect/delete pattern in ``test_vocab_fk_convention.py``.
+@pytest.fixture(scope="module")
+def empty_ro(
+    ground_states: GroundStates, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Iterator[CatalogLease]:
+    """One ``empty`` copy shared by a module that only reads its model.
+
+    Yields:
+        The shared lease, deleted at module teardown. Teardown fails the module
+        if the catalog's snaptime moved; tests that write use ``empty_catalog``.
     """
-    from deriva_ml.schema.create_schema import create_ml_catalog
-
-    hostname = os.environ.get("DERIVA_HOST", "localhost")
-    catalog = create_ml_catalog(hostname=hostname, project_name="s1b_schema_test")
+    lease = ground_states.lease("empty", tmp_path_factory.mktemp("empty-ro"))
+    before = lease.snaptime()
     try:
-        yield catalog
+        yield lease
+        after = lease.snaptime()
     finally:
-        catalog.delete_ermrest_catalog(really=True)
+        ground_states.release(lease)
+    if after != before:
+        pytest.fail(
+            f"{request.module.__name__} modified its shared empty_ro (snaptime {before} -> {after}); "
+            "tests that write must use empty_catalog."
+        )
 
 
-@pytest.fixture(scope="session")
-def demo_model(_schema_catalog):
-    """The introspected catalog model for the fresh schema-test catalog."""
-    return _schema_catalog.getCatalogModel()
+@pytest.fixture(scope="module")
+def ml_model(empty_ro: CatalogLease):
+    """The introspected catalog model of the shared ``empty`` copy."""
+    return empty_ro.ml.model.model
 
 
-@pytest.fixture(scope="session")
-def ml_schema() -> str:
-    """The name of the deriva-ml schema in the fresh catalog."""
-    return "deriva-ml"
+@pytest.fixture(scope="module")
+def ml_schema(empty_ro: CatalogLease) -> str:
+    """The name of the deriva-ml schema in the shared copy."""
+    return empty_ro.ml.ml_schema

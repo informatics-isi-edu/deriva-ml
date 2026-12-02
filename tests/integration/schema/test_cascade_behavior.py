@@ -15,20 +15,16 @@ a catalog that already has the schema:
    (since the create path now calls ``initialize_ml_schema``
    internally — see ``create_schema.py`` line 410).
 
-Pattern follows ``test_vocab_fk_convention.py`` — create a fresh
-catalog, introspect, delete on teardown. Requires DERIVA_HOST.
+Destructive, so it runs on a private ``empty_catalog``.
 """
 
 from __future__ import annotations
 
-import pytest
 
-
-@pytest.mark.integration
-def test_create_ml_schema_drops_existing_with_cascade() -> None:
+def test_create_ml_schema_drops_existing_with_cascade(empty_catalog) -> None:
     """A second create_ml_schema call drops + recreates the schema.
 
-    Setup: create a fresh catalog with the ML schema initialized.
+    Setup: a private catalog with the ML schema initialized.
     Seed a **sentinel** vocabulary term in Dataset_Type that is
     *not* in the canonical re-seed list — this is the witness
     for "the existing schema's rows were dropped." If
@@ -52,68 +48,58 @@ def test_create_ml_schema_drops_existing_with_cascade() -> None:
     sentinel term would still be present and the assert would
     fail.
     """
-    from deriva_ml.schema.create_schema import (
-        create_ml_catalog,
-        create_ml_schema,
-    )
+    from deriva_ml.schema.create_schema import create_ml_schema
 
     sentinel_name = "CASCADE_SENTINEL_001"
+    catalog = empty_catalog.ml.catalog
 
-    catalog = create_ml_catalog(
-        hostname="localhost",
-        project_name="s1b_cascade_test",
+    # The ground state already ran create_ml_schema + initialize_ml_schema,
+    # so Dataset_Type already has the canonical seeded terms.
+    pb = catalog.getPathBuilder()
+    dataset_type = pb.schemas["deriva-ml"].tables["Dataset_Type"]
+    seeded_rows = list(dataset_type.entities().fetch())
+    assert seeded_rows, (
+        "The empty ground state should have seeded Dataset_Type — if this fails the premise is broken, not CASCADE."
     )
-    try:
-        # create_ml_catalog runs create_ml_schema + initialize_ml_schema,
-        # so Dataset_Type already has the canonical seeded terms.
-        pb = catalog.getPathBuilder()
-        dataset_type = pb.schemas["deriva-ml"].tables["Dataset_Type"]
-        seeded_rows = list(dataset_type.entities().fetch())
-        assert seeded_rows, (
-            "create_ml_catalog should have seeded Dataset_Type — if this fails the test premise is broken, not CASCADE."
-        )
 
-        # Plant a sentinel that is NOT in the canonical re-seed list.
-        # Survives only if the second create_ml_schema does *not*
-        # actually CASCADE.
-        dataset_type.insert(
-            [{"Name": sentinel_name, "Description": "CASCADE witness"}],
-            defaults={"ID", "URI"},
-        )
-        pre_rows = list(dataset_type.entities().fetch())
-        names_pre = {r["Name"] for r in pre_rows}
-        assert sentinel_name in names_pre, "Sentinel insert failed; test premise broken."
+    # Plant a sentinel that is NOT in the canonical re-seed list.
+    # Survives only if the second create_ml_schema does *not*
+    # actually CASCADE.
+    dataset_type.insert(
+        [{"Name": sentinel_name, "Description": "CASCADE witness"}],
+        defaults={"ID", "URI"},
+    )
+    pre_rows = list(dataset_type.entities().fetch())
+    names_pre = {r["Name"] for r in pre_rows}
+    assert sentinel_name in names_pre, "Sentinel insert failed; test premise broken."
 
-        # Action: re-run create_ml_schema. The destructive branch
-        # in create_schema.py:335-337 should DROP the existing
-        # schema with CASCADE before recreating; line 410 then
-        # re-seeds the canonical vocabulary.
-        create_ml_schema(catalog, schema_name="deriva-ml")
+    # Action: re-run create_ml_schema. The destructive branch
+    # in create_schema.py:335-337 should DROP the existing
+    # schema with CASCADE before recreating; line 410 then
+    # re-seeds the canonical vocabulary.
+    create_ml_schema(catalog, schema_name="deriva-ml")
 
-        # The schema exists again, fresh.
-        recreated_model = catalog.getCatalogModel()
-        assert "deriva-ml" in recreated_model.schemas, (
-            "create_ml_schema must leave the schema present after a drop+recreate cycle."
-        )
-        assert "Dataset_Type" in recreated_model.schemas["deriva-ml"].tables, (
-            "Dataset_Type table must be re-created after CASCADE drop."
-        )
+    # The schema exists again, fresh.
+    recreated_model = catalog.getCatalogModel()
+    assert "deriva-ml" in recreated_model.schemas, (
+        "create_ml_schema must leave the schema present after a drop+recreate cycle."
+    )
+    assert "Dataset_Type" in recreated_model.schemas["deriva-ml"].tables, (
+        "Dataset_Type table must be re-created after CASCADE drop."
+    )
 
-        # The canonical terms are re-seeded; the sentinel is gone.
-        pb = catalog.getPathBuilder()
-        post_rows = list(pb.schemas["deriva-ml"].tables["Dataset_Type"].entities().fetch())
-        names_post = {r["Name"] for r in post_rows}
-        assert sentinel_name not in names_post, (
-            f"CASCADE failed to drop sentinel term {sentinel_name!r}: "
-            f"still present after create_ml_schema. The destructive "
-            f"drop branch may have silently regressed."
-        )
-        # Canonical re-seed happened (sanity check on the new behavior).
-        assert "Complete" in names_post, (
-            "Expected canonical Dataset_Type re-seed (e.g., 'Complete') "
-            "after create_ml_schema; got "
-            f"{sorted(names_post)}."
-        )
-
-    finally:
-        catalog.delete_ermrest_catalog(really=True)
+    # The canonical terms are re-seeded; the sentinel is gone.
+    pb = catalog.getPathBuilder()
+    post_rows = list(pb.schemas["deriva-ml"].tables["Dataset_Type"].entities().fetch())
+    names_post = {r["Name"] for r in post_rows}
+    assert sentinel_name not in names_post, (
+        f"CASCADE failed to drop sentinel term {sentinel_name!r}: "
+        f"still present after create_ml_schema. The destructive "
+        f"drop branch may have silently regressed."
+    )
+    # Canonical re-seed happened (sanity check on the new behavior).
+    assert "Complete" in names_post, (
+        "Expected canonical Dataset_Type re-seed (e.g., 'Complete') "
+        "after create_ml_schema; got "
+        f"{sorted(names_post)}."
+    )
