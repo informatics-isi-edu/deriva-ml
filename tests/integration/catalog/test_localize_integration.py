@@ -181,10 +181,8 @@ def test_localize_assets_dry_run_makes_no_changes(
     # ``table.update(...)`` on the destination.
     post_rows = _list_image_rows(dest_catalog.ml.catalog, schema)
     post_urls = {r["RID"]: r["URL"] for r in post_rows}
-    assert post_urls == pre_urls, (
-        "dry_run=True must not modify the catalog. Found URL "
-        f"differences: {[(rid, pre_urls[rid], post_urls[rid]) for rid in image_rids if pre_urls[rid] != post_urls[rid]][:3]}"
-    )
+    changed = [(rid, pre_urls[rid], post_urls[rid]) for rid in image_rids if pre_urls[rid] != post_urls[rid]]
+    assert post_urls == pre_urls, f"dry_run=True must not modify the catalog. Found URL differences: {changed[:3]}"
 
 
 def test_localize_assets_unknown_rid_marks_skipped(
