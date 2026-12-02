@@ -264,3 +264,24 @@ class TestDataBaseModel:
         assert bag_image_rids >= expected_image_rids, (
             f"Bag missing expected images: {expected_image_rids - bag_image_rids}"
         )
+
+
+def test_default_working_dir_is_under_home(demo_catalog_ro, tmp_path, monkeypatch):
+    """Without ``working_dir``, ``DerivaML`` works under ``<home>/.deriva-ml/<host>/<catalog>``.
+
+    ``Path.home()`` is redirected to the test's tmp dir so nothing is written
+    under the real home directory; the credential is passed explicitly so the
+    redirect does not hide it.
+    """
+    from pathlib import Path
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    ml = DerivaML(
+        demo_catalog_ro.hostname,
+        demo_catalog_ro.catalog_id,
+        credential=demo_catalog_ro.ml.credential,
+        use_minid=False,
+    )
+    expected = tmp_path / ".deriva-ml" / demo_catalog_ro.hostname / str(demo_catalog_ro.catalog_id)
+    assert ml.working_dir == expected.absolute()
+    assert ml.working_dir.is_dir()
