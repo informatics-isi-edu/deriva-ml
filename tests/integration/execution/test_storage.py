@@ -1,7 +1,7 @@
 """Live tests of execution-directory management and the bag-cache round trip.
 
 The server-free cache and directory tests are in
-``tests/unit/execution/test_storage.py`` and ``tests/core/test_storage_management.py``.
+``tests/unit/execution/test_storage.py`` and ``tests/unit/core/test_storage_management.py``.
 """
 
 import pytest

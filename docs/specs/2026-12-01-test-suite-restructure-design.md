@@ -87,7 +87,7 @@ The first four items below fail even with no catalog:
 - `tests/unit/execution/test_workflow_from_catalog.py::test_fresh_workflow_still_derives`
   fails with `DID NOT RAISE` under the documented `DERIVA_ML_ALLOW_DIRTY=true`.
   Its fixture clears the other environment escape hatches but not that one.
-- `tests/core/test_file.py::TestFiles` is a setup helper whose `Test*` name
+- `tests/integration/core/test_file.py::TestFiles` is a setup helper whose `Test*` name
   draws a pytest collection warning on every run. (Its tests live in `TestFile`
   and do run.) It also wrote its file tree to an uncleaned system temp dir
   instead of `tmp_path`.

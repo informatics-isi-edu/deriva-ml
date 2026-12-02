@@ -120,7 +120,7 @@ def test_derivaml_config_accepts_mode():
 
     # DerivaMLConfig's model validator touches HydraConfig; stub it so we
     # can construct the config outside a Hydra run (same pattern used in
-    # tests/core/test_hydra_zen_config.py).
+    # tests/unit/core/test_hydra_zen_config.py).
     with patch("deriva_ml.core.config.HydraConfig") as mock_hydra:
         mock_hydra.get.return_value.runtime.output_dir = "/tmp/hydra_output"
 
