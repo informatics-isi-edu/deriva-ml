@@ -6,20 +6,16 @@ To record *which* version of a dataset an execution consumed, the input edge
 gains a nullable ``Dataset_Version`` FK. This test pins that the fresh-catalog
 schema produced by ``create_ml_catalog`` actually carries that column + FK.
 
-Pattern follows ``test_vocab_fk_convention.py``: create a fresh catalog,
-introspect the live ``deriva-ml`` schema, delete on teardown. Requires
-DERIVA_HOST.
+Pattern follows ``test_vocab_fk_convention.py``: introspect the ``deriva-ml``
+schema of a copy of the ``empty`` ground state (built by ``create_ml_catalog``).
 """
 
 from __future__ import annotations
 
-import pytest
 
-
-@pytest.mark.integration
-def test_dataset_execution_has_dataset_version_fk(demo_model, ml_schema):
+def test_dataset_execution_has_dataset_version_fk(ml_model, ml_schema):
     """Dataset_Execution has a nullable Dataset_Version column FK'd to Dataset_Version."""
-    de = demo_model.schemas[ml_schema].tables["Dataset_Execution"]
+    de = ml_model.schemas[ml_schema].tables["Dataset_Execution"]
     cols = {c.name for c in de.columns}
     assert "Dataset_Version" in cols, "Dataset_Execution must have a Dataset_Version column"
 

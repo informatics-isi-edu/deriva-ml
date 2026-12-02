@@ -81,7 +81,7 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError(str(e)) from None
 
 
-LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "_schema_catalog", "deriva_test_server"})
+LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "deriva_test_server"})
 """Fixtures that reach a live Deriva server; every live-catalog fixture depends on one."""
 
 UNIT_DIR = Path(__file__).parent / "unit"

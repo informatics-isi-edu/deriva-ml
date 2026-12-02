@@ -1126,7 +1126,7 @@ def create_ml_catalog(
     # schemas) has nothing to bind to, and ``row_owner_guard`` is silently
     # applied to zero tables. The failure mode is invisible until a
     # non-curator user PATCHes ``Execution_Metadata`` and gets HTTP 403.
-    # See ``tests/schema/test_acl_application.py``.
+    # See ``tests/integration/schema/test_acl_application.py``.
     create_ml_schema(catalog, project_name=project_name)
 
     # Apply the catalog ACL policy via deriva.config.acl_config. We invoke

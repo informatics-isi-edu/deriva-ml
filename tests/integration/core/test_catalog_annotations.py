@@ -1,7 +1,7 @@
 """Live tests for ``apply_catalog_annotations``.
 
 The navbar menu content (sections, vocabulary/asset routing) is covered
-server-free by ``tests/schema/test_annotations.py``; these tests check only
+server-free by ``tests/unit/schema/test_annotations.py``; these tests check only
 that the annotations reach the catalog and that re-applying overwrites them.
 Each reads the annotations back from a freshly fetched catalog model, so it
 sees what the server stored rather than the local model's copy.

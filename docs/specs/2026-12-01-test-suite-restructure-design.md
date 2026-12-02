@@ -696,9 +696,13 @@ Each step is its own PR, and the suite stays green between steps.
    integration + 222 unit tests, no statement coverage lost; the online →
    offline round trip is kept once, the live annotation checks go from 9
    to 2 (the Deriva-ML sub-menu is now pinned in
-   `tests/schema/test_annotations.py`), and the strict-mode leak is gone.
-   Still to do: `schema`, `catalog`, `experiment`, `asset`, `cli`,
-   `config`, `local_db`, `tools`, top level, and the schema regeneration.
+   `tests/unit/schema/test_annotations.py`), and the strict-mode leak is gone.
+   `schema` is done: 1.6 → 0.6 min, 8 integration + 42 unit tests, no
+   statement coverage lost; its tests no longer build catalogs of their
+   own (read-only consumers share a copy of `empty`, which
+   `create_ml_catalog` built this session). Still to do: `catalog`,
+   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top
+   level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
