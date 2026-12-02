@@ -720,6 +720,13 @@ Each step is its own PR, and the suite stays green between steps.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.
+   *Progress:* done. `tests/catalog_manager.py`, `tests/factories.py`,
+   `tests/test_factories.py`, the unused `tests/test-files/` and every legacy
+   fixture are gone. The catalog fixtures moved from the root conftest to
+   `tests/integration/conftest.py`, so a unit test cannot request one, and
+   collection fails for a `test_*.py` under `tests/` outside the two tiers.
+   The root conftest keeps only the host guard, the tier marking and the
+   multirun reset.
 5. **Optional: parallel integration runs.** With isolated per-test copies,
    `pytest-xdist -n auto` becomes safe; the controller builds the session
    templates once before workers start copying.

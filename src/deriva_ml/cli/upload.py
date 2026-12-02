@@ -86,7 +86,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _construct_ml(host: str, catalog: str, mode: str) -> "DerivaML":
     """Construct a DerivaML instance from CLI args.
 
-    Factored so tests can monkeypatch a prebuilt test_ml instead of
+    Factored so tests can monkeypatch in a prebuilt instance instead of
     connecting to a real catalog.
     """
     from deriva_ml import ConnectionMode, DerivaML

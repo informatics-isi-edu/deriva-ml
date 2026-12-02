@@ -10,8 +10,8 @@ of the contract maps to at least one test, with its substrate and status.
   implementation and define done. Tests for not-yet-built features start as
   `xfail(strict=True)` and flip to pass when the feature lands.
 - **Mixed substrate.**
-  - **Live catalog** (`DERIVA_HOST`, fixtures `test_ml` /
-    `catalog_with_datasets` / `populated_catalog`) for anything asserting an
+  - **Live catalog** (`DERIVA_HOST`, fixtures `empty_ml` /
+    `demo_catalog` / `demo_catalog_ro`) for anything asserting an
     **edge, role, state transition, or attribution** — the contract is about
     what gets written to the catalog, and a mocked layer can pass while
     production breaks (the 2026-05-19 torch-adapter precedent).
@@ -110,7 +110,7 @@ covers it.
 
 | # | Clause | Assertion | Substrate | Status | Notes |
 |---|---|---|---|---|---|
-| F0 | Sentinels seeded at catalog init | a fresh catalog carries the 3 sentinels; accessors resolve them idempotently; they survive `reset()` | live | **DONE** | `test_F0…`; seeded in `initialize_ml_schema._ensure_sentinels`, re-seeded by `CatalogManager.reset()` |
+| F0 | Sentinels seeded at catalog init | a fresh catalog carries the 3 sentinels; accessors resolve them idempotently | live | **DONE** | `test_F0…`; seeded in `initialize_ml_schema._ensure_sentinels`, so every catalog-creation path (and every ground-state copy) has them |
 | F1 | New dataset version has a producer | `create_dataset` / new version sets a non-null `Dataset_Version.Execution` | live | EXISTS | `test_F1_new_dataset_version_has_a_producer` |
 | F2 | No-input artifact-producer → unknown-File sentinel input | an artifact-producer committing with no declared input gets an Input edge to the unknown-provenance File sentinel | live | **DONE** | `test_F2…` (dataset path) + `test_F2b…` (asset path); `provenance_enforcement.ensure_artifact_producer_has_input` wired at both write paths |
 | F3 | Sentinel input is compliant, reported as known-degraded | the F2 exec satisfies the predicate (compliant) AND appears in the audit's known-degraded report (not violations) | live | PARTIAL | the audit's File-sentinel-only-input known-degraded clause is a documented remaining extension of `audit_provenance` |

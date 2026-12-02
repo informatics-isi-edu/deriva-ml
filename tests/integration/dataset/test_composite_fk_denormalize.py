@@ -153,7 +153,7 @@ class TestCompositeFKDenormalize:
         # Refresh model to pick up dynamically created tables
         ml.model.refresh_model()
         ml.add_dataset_element_type("Child")
-        # Ensure the workflow type exists (test_ml fixture starts with clean vocab)
+        # Ensure the workflow type exists (the empty ground state has none)
         try:
             ml.lookup_term(MLVocab.workflow_type, "Test Workflow")
         except Exception:

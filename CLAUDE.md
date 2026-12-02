@@ -15,31 +15,31 @@ need a local Deriva catalog at `DERIVA_HOST` (defaults to
 `localhost`). See the workspace-level [`CLAUDE.md`](../CLAUDE.md)
 "Dirty-tree override for testing" for the rule rationale.
 
-**Two tiers.** Every test under `tests/integration/` or whose fixtures reach a
-live catalog is marked `integration` automatically (`tests/conftest.py`), so
-`-m "not integration"` is exactly the tests that need no Deriva server: the
-unit tier CI runs on every PR (`.github/workflows/tests.yml`). Every test
-lives in `tests/unit/<area>/` (no server; collection fails if a test there
-requests a catalog fixture) or `tests/integration/<area>/`; shared helpers
-are in `tests/helpers/`. (`tests/test_factories.py` and the legacy
-`CatalogManager` fixtures go in step 4 of the restructure.) Tests may only talk to a **local** server:
+**Two tiers.** Every test lives in `tests/unit/<area>/` (no server) or
+`tests/integration/<area>/`; collection fails for a `test_*.py` anywhere
+else under `tests/`. The catalog fixtures are visible only under
+`tests/integration/` (its `conftest.py`), and every test there is marked
+`integration` automatically (`tests/conftest.py`), so `-m "not integration"`
+is exactly the tests that need no Deriva server: the unit tier CI runs on
+every PR (`.github/workflows/tests.yml`). Shared helpers are in
+`tests/helpers/`. Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
 so a `DERIVA_HOST` exported for eye-ai can never be hit.
 
-**Running long test suites**: The integration tier takes about 26 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
+**Running long test suites**: The integration tier takes about 18 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
 1. **Run test subsets incrementally** rather than the full suite at once:
    ```bash
    # Unit tier + doctests (no catalog needed, ~1 minute)
    uv run pytest -m "not integration" -q
 
-   # Dataset integration tests (needs a local server, ~11 minutes)
+   # Dataset integration tests (needs a local server, ~9 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/integration/dataset -q
 
-   # Execution tests (needs a local server, ~5 minutes)
+   # Execution tests (needs a local server, ~4 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/integration/execution -q
 
-   # Remaining integration tests (~7 minutes)
+   # Remaining integration tests (~5 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/integration/dataset --ignore=tests/integration/execution -q
    ```
    An interrupted run leaves its catalogs and template databases behind; the next run's session start purges them.
@@ -150,8 +150,8 @@ e.g. `4CY`, `BR0`) is a server implementation detail. In particular:
   is not.
 
 For tests specifically: every RID a test touches must come from
-a fixture-produced catalog row (e.g. via `CatalogManager`
-populated datasets, or a fresh `create_*` call inside the test).
+a fixture-produced catalog row (e.g. the `demo_catalog`
+datasets, or a fresh `create_*` call inside the test).
 The test asserts shape and equality against values it pulled
 from the catalog — never against values it wrote into a string
 literal.
@@ -160,8 +160,8 @@ literal.
 
 Integration tests require a running local Deriva server. Set `DERIVA_HOST` to choose it (defaults to `localhost`; only local names are accepted, see "Two tiers" above).
 
-**Catalog fixtures for new tests** (`tests/integration/fixtures.py`, available everywhere via `tests/conftest.py`). Every catalog is private to its test (or module), so there is no `reset()`:
-- `empty_catalog` / `empty_ml`: a fresh copy of the `empty` ground state (deriva-ml + `test-schema`, sentinels, no data). `empty_ml` is the drop-in for `test_ml`.
+**Catalog fixtures** (`tests/integration/fixtures.py`, available to every integration test through `tests/integration/conftest.py`). Every catalog is private to its test (or module), so there is no `reset()`:
+- `empty_catalog` / `empty_ml`: a fresh copy of the `empty` ground state (deriva-ml + `test-schema`, sentinels, no data).
 - `demo_catalog`: a fresh copy of the `demo` ground state (demo subjects/images, features, nested datasets with versions); `.dataset_description` is the demo hierarchy bound to the copy.
 - `demo_catalog_ro`: one `demo` copy shared by a module that only reads it (its bag cache is shared too). Teardown fails the module if the catalog's snaptime moved; tests that write use `demo_catalog`.
 - `demo_bag_ro`: the demo top dataset (current version) downloaded and materialized once per module from `demo_catalog_ro`. Don't delete its cache entry or edit files under `bag.path`; cache-deletion tests download their own bag from `demo_catalog`.
@@ -169,19 +169,6 @@ Integration tests require a running local Deriva server. Set `DERIVA_HOST` to ch
 Data-guard skips (`pytest.skip("No images ...")`) are not allowed on these fixtures: the ground states always have that data, so assert it instead. Shared helpers live in `tests/helpers/`: `rids.rid(n)` for placeholder RIDs in unit tests (never hand-write a RID literal), `datasets.list_datasets` / `collect_rids` for walking the demo dataset tree, and the canned catalog schemas in `schemas/` (`demo-catalog-schema.json` is the `demo` ground state's schema; regenerate it after a schema or demo-data change with `uv run python -m tests.integration.tools.dump_demo_schema`).
 
 Ground states are built through the public API once per session (about 22 s for both), frozen into session-private Postgres template databases, and each lease is a `CREATE DATABASE ... TEMPLATE` copy (about 0.75 s, history and dataset-version snapshots included). Nothing persists between sessions; leftovers of an interrupted or crashed session (its process is gone) are purged when the next session starts. This needs `docker exec` into the deriva-docker Postgres container (`DERIVA_TEST_PG_CONTAINER`, default `deriva-postgres`); without it every lease is built through the API (`DERIVA_TEST_RESET=auto|template|build`). Re-measure with `uv run python -m tests.integration.tools.bench_leases`.
-
-**Legacy infrastructure, being replaced** (steps 3–4 of `docs/specs/2026-12-01-test-suite-restructure-design.md`):
-
-**Core test infrastructure** (`tests/catalog_manager.py`):
-- `CatalogManager`: Session-scoped owner of the test catalog. Tracks state via `CatalogState` (EMPTY → POPULATED → WITH_FEATURES → WITH_DATASETS, monotonic) and provides `ensure_populated()`, `ensure_features()`, `ensure_datasets()`, `reset()`, and `get_ml_instance()`.
-
-**Key fixtures** (`tests/conftest.py`):
-- `catalog_manager`: Session-scoped `CatalogManager` instance (primary entry point)
-- `test_ml`: Function-scoped DerivaML instance, resets catalog between tests
-- `catalog_with_datasets`: Provides a catalog with populated demo data (datasets, splits)
-- `deriva_catalog`: Legacy session-scoped fixture (uses `catalog_manager` internally)
-
-**Gotcha**: All three `CatalogManager.ensure_*` methods (`ensure_populated`, `ensure_features`, `ensure_datasets`) validate data actually exists before trusting their state flag. Function-scoped fixtures may empty tables during teardown without resetting the manager's state, leaving the flag stale; the existence guards catch that and re-populate the necessary level.
 
 ### Docstring Examples (Doctest)
 
