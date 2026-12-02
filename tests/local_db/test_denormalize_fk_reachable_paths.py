@@ -47,7 +47,7 @@ def test_only_row_per_element_drives_routes(demo_catalog_planner):
 
     (The live-catalog analog is ``[Image, Observation]`` on the demo catalog,
     where ``Image.Observation`` plays the role ``Image.Subject`` plays here;
-    pinned end-to-end in ``tests/dataset/test_denormalize.py``.)
+    pinned end-to-end in ``tests/integration/dataset/test_denormalize.py``.)
     """
     planner, dataset_stub, dataset_rid = demo_catalog_planner
     # row_per auto-infers to Image (furthest-downstream of the pair, via Image.Subject).

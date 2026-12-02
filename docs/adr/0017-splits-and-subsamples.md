@@ -102,7 +102,7 @@ The vocabulary used below (role axis, content axis, origin axis; `Split`,
 - PRs: informatics-isi-edu/deriva-ml#254 (`partition_by`, element-RID
   disjointness), #269 (source recorded as an execution input), #275
   (`Split_Partition`, `subsample`, `random_split` default).
-- Tests: `tests/dataset/test_split.py` (no split under the source,
+- Tests: `tests/integration/dataset/test_split.py` (no split under the source,
   `Split_Partition` tagging, role non-inheritance, default selector,
-  source types unchanged), `tests/dataset/test_subsample.py` and
-  `tests/dataset/test_split_partition_by.py`.
+  source types unchanged), `tests/integration/dataset/test_subsample.py` and
+  `tests/unit/dataset/test_split_partition_by.py`.

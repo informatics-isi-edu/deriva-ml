@@ -23,6 +23,7 @@ Configuration:
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -37,6 +38,7 @@ from .host_guard import HostNotAllowedError, check_test_host
 # tests/integration/.
 from .integration.fixtures import (  # noqa: F401
     connect_test_server,
+    demo_bag_ro,
     demo_catalog,
     demo_catalog_ro,
     deriva_test_server,
@@ -51,8 +53,6 @@ from .test_utils import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from deriva_ml.dataset.dataset import Dataset
     from deriva_ml.demo_catalog import DatasetDescription
 
@@ -84,22 +84,40 @@ def pytest_configure(config: pytest.Config) -> None:
 LIVE_CATALOG_FIXTURES = frozenset({"catalog_host", "catalog_manager", "_schema_catalog", "deriva_test_server"})
 """Fixtures that reach a live Deriva server; every live-catalog fixture depends on one."""
 
+UNIT_DIR = Path(__file__).parent / "unit"
+INTEGRATION_DIR = Path(__file__).parent / "integration"
+
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Mark every test that needs a live catalog as ``integration``.
 
-    A test is live when its fixture closure reaches a server fixture, so
-    ``-m "not integration"`` selects exactly the tests that run with no Deriva
-    server (the unit tier CI runs). Tests that build their own catalog without
-    these fixtures carry an explicit ``@pytest.mark.integration``.
+    A test is live when it sits under ``tests/integration/`` or its fixture
+    closure reaches a server fixture, so ``-m "not integration"`` selects
+    exactly the tests that run with no Deriva server (the unit tier CI runs).
+    Tests outside both trees that build their own catalog carry an explicit
+    ``@pytest.mark.integration``.
 
     Args:
         config: The pytest configuration object.
         items: The collected test items, marked in place.
+
+    Raises:
+        pytest.UsageError: If a test under ``tests/unit/`` requests a
+            live-catalog fixture.
     """
+    misplaced = []
     for item in items:
-        if LIVE_CATALOG_FIXTURES.intersection(getattr(item, "fixturenames", ())):
+        path = Path(item.path)
+        live = LIVE_CATALOG_FIXTURES.intersection(getattr(item, "fixturenames", ()))
+        if live and path.is_relative_to(UNIT_DIR):
+            misplaced.append(f"{item.nodeid} ({', '.join(sorted(live))})")
+        if live or path.is_relative_to(INTEGRATION_DIR):
             item.add_marker(pytest.mark.integration)
+    if misplaced:
+        raise pytest.UsageError(
+            "tests under tests/unit/ must not reach a Deriva server; move these to tests/integration/:\n  "
+            + "\n  ".join(misplaced)
+        )
 
 
 # =============================================================================

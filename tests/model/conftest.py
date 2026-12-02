@@ -1,24 +1,37 @@
 """Shared fixtures for ``tests/model/``.
 
-Re-exports the ``materialized_bag_with_feature`` fixture from
-``tests/dataset/conftest.py`` so the bag-view tests in
-``test_catalog.py`` can use it without duplicating the
-fixture body. Pytest discovers fixtures by name in the
-conftest chain; importing the fixture function from the
-neighbouring conftest module + binding it locally makes it
-available to all tests in this directory.
+``materialized_bag_with_feature`` serves the bag-view tests in
+``test_catalog.py``. It still sits on the legacy ``catalog_manager`` and moves
+to the template fixtures when the model area is restructured (step 3 of
+``docs/specs/2026-12-01-test-suite-restructure-design.md``).
 """
 
 from __future__ import annotations
 
-# Re-export the fixture verbatim. ``pytest`` collects fixtures
-# by their decorated function in the conftest namespace; the
-# import name doesn't matter as long as the original
-# ``@pytest.fixture`` decoration is preserved (which it is, on
-# the source).
-from tests.dataset.conftest import (
-    MaterializedBagFixture,
-    materialized_bag_with_feature,
-)
+import dataclasses
 
-__all__ = ["MaterializedBagFixture", "materialized_bag_with_feature"]
+import pytest
+
+
+@dataclasses.dataclass
+class MaterializedBagFixture:
+    """Container for a downloaded + materialized bag with feature data."""
+
+    ml: object
+    bag: object
+    feature_name: str
+    target_table: str = "Image"
+
+
+@pytest.fixture
+def materialized_bag_with_feature(catalog_manager, tmp_path):
+    """Download the demo top dataset as a materialized bag with Image/Quality feature values.
+
+    Yields:
+        MaterializedBagFixture with .ml, .bag, .feature_name, .target_table.
+    """
+    catalog_manager.reset()
+    ml, dataset_desc = catalog_manager.ensure_datasets(tmp_path)
+    dataset = dataset_desc.dataset
+    bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+    yield MaterializedBagFixture(ml=ml, bag=bag, feature_name="Quality", target_table="Image")

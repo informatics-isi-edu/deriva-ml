@@ -36,7 +36,7 @@ class TestValidationResult:
 
     The audit's V1 finding called out that ``ValidationResult`` had
     no direct tests; coverage was incidental through
-    ``tests/dataset/test_validate_execution_configuration_unit.py``.
+    ``tests/unit/dataset/test_validate_execution_configuration_unit.py``.
     These tests pin the structural contract.
     """
 

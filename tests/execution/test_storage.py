@@ -273,7 +273,7 @@ class TestCacheIntrospectionIntegration:
     """Live-catalog round-trip: download → list → delete → verify.
 
     Uses the session CatalogManager (same pattern as
-    tests/dataset/test_dataset_caching.py).
+    tests/integration/dataset/test_dataset_caching.py).
     """
 
     def test_download_list_delete_roundtrip(self, catalog_manager, tmp_path):

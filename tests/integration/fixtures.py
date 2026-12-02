@@ -12,6 +12,8 @@ fixture            scope     what you get
 ``demo_catalog``   function  a fresh copy of the ``demo`` ground state
 ``demo_catalog_ro`` module   one ``demo`` copy shared by a module that only
                              reads it; teardown fails if the catalog changed
+``demo_bag_ro``    module    the demo top dataset (current version) downloaded
+                             and materialized once from ``demo_catalog_ro``
 =================  ========  ===================================================
 
 Each lease is a :class:`~tests.integration.ground_states.CatalogLease` with
@@ -26,6 +28,7 @@ from pathlib import Path
 
 import pytest
 
+from deriva_ml.dataset.dataset_bag import DatasetBag
 from tests.host_guard import check_test_host
 
 from .ground_states import CatalogLease, GroundStates
@@ -138,3 +141,18 @@ def demo_catalog_ro(
             f"{request.module.__name__} modified its shared demo_catalog_ro (snaptime {before} -> {after}); "
             "tests that write must use demo_catalog."
         )
+
+
+@pytest.fixture(scope="module")
+def demo_bag_ro(demo_catalog_ro: CatalogLease) -> DatasetBag:
+    """The demo top dataset at its current version, downloaded and materialized once per module.
+
+    Read-only by contract, like ``demo_catalog_ro``: tests must not delete its
+    cache entry or change files under ``bag.path``. Tests that exercise cache
+    deletion or re-download use ``demo_catalog`` and download their own bag.
+
+    Returns:
+        The materialized :class:`~deriva_ml.dataset.dataset_bag.DatasetBag`.
+    """
+    top = demo_catalog_ro.dataset_description.dataset
+    return top.download_dataset_bag(top.current_version, use_minid=False)

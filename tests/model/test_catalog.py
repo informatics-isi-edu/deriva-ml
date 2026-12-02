@@ -8,8 +8,8 @@ M-42 flagged.
 The ``DerivaModel.is_dataset_rid`` and ``find_features`` tests
 require a live catalog (they exercise FK introspection +
 ``resolve_rid``). The ``DerivaMLBagView`` tests use the
-already-existing ``materialized_bag_with_feature`` fixture from
-``tests/dataset/conftest.py``.
+``materialized_bag_with_feature`` fixture from
+``tests/model/conftest.py``.
 """
 
 from __future__ import annotations

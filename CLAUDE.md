@@ -15,29 +15,34 @@ need a local Deriva catalog at `DERIVA_HOST` (defaults to
 `localhost`). See the workspace-level [`CLAUDE.md`](../CLAUDE.md)
 "Dirty-tree override for testing" for the rule rationale.
 
-**Two tiers.** Every test whose fixtures reach a live catalog is marked
-`integration` automatically (`tests/conftest.py`), so `-m "not integration"`
-is exactly the tests that need no Deriva server: the unit tier CI runs on every
-PR (`.github/workflows/tests.yml`). Tests may only talk to a **local** server:
+**Two tiers.** Every test under `tests/integration/` or whose fixtures reach a
+live catalog is marked `integration` automatically (`tests/conftest.py`), so
+`-m "not integration"` is exactly the tests that need no Deriva server: the
+unit tier CI runs on every PR (`.github/workflows/tests.yml`). Areas move
+into `tests/unit/<area>/` (no server; collection fails if a test there
+requests a catalog fixture) and `tests/integration/<area>/` one at a time;
+`dataset` has moved, the rest still live in `tests/<area>/`. New tests go in
+the two-tier layout. Tests may only talk to a **local** server:
 the suite refuses to start if `DERIVA_HOST` is anything but `localhost`,
 a loopback address, or a `*.localhost` / `*.test` name (`tests/host_guard.py`),
 so a `DERIVA_HOST` exported for eye-ai can never be hit.
 
-**Running long test suites**: The integration tier takes about 80 minutes against a local deriva-docker stack (`tests/dataset/` alone is about 55), longer than one foreground command allows. Run it in the subsets below, in the background:
+**Running long test suites**: The integration tier takes about 40 minutes against a local deriva-docker stack, longer than one foreground command allows. Run it in the subsets below, in the background:
 1. **Run test subsets incrementally** rather than the full suite at once:
    ```bash
    # Unit tier + doctests (no catalog needed, ~1 minute)
    uv run pytest -m "not integration" -q
 
-   # Dataset integration tests (needs a local server, ~55 minutes)
-   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/dataset/ -m integration -q
+   # Dataset integration tests (needs a local server, ~11 minutes)
+   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/integration/dataset -q
 
    # Execution tests (needs a local server, ~8 minutes)
    DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/execution/ -m integration -q
 
    # Remaining integration tests (~20 minutes)
-   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/dataset --ignore=tests/execution -q
+   DERIVA_ML_ALLOW_DIRTY=true DERIVA_HOST=localhost uv run pytest tests/ -m integration --ignore=tests/integration/dataset --ignore=tests/execution -q
    ```
+   An interrupted run leaves its catalogs and template databases behind; the next run's session start purges them.
 2. **Per-test timeout**: `pytest-timeout` is not a dev dependency. To stop a hanging test, add it with `uv add --dev pytest-timeout`, then pass `--timeout=300`.
 
 ## Build and Development Commands
@@ -159,8 +164,11 @@ Integration tests require a running local Deriva server. Set `DERIVA_HOST` to ch
 - `empty_catalog` / `empty_ml`: a fresh copy of the `empty` ground state (deriva-ml + `test-schema`, sentinels, no data). `empty_ml` is the drop-in for `test_ml`.
 - `demo_catalog`: a fresh copy of the `demo` ground state (demo subjects/images, features, nested datasets with versions); `.dataset_description` is the demo hierarchy bound to the copy.
 - `demo_catalog_ro`: one `demo` copy shared by a module that only reads it (its bag cache is shared too). Teardown fails the module if the catalog's snaptime moved; tests that write use `demo_catalog`.
+- `demo_bag_ro`: the demo top dataset (current version) downloaded and materialized once per module from `demo_catalog_ro`. Don't delete its cache entry or edit files under `bag.path`; cache-deletion tests download their own bag from `demo_catalog`.
 
-Ground states are built through the public API once per session (about 22 s for both), frozen into session-private Postgres template databases, and each lease is a `CREATE DATABASE ... TEMPLATE` copy (about 0.75 s, history and dataset-version snapshots included). Nothing persists between sessions; leftovers from crashed sessions are purged at the next start. This needs `docker exec` into the deriva-docker Postgres container (`DERIVA_TEST_PG_CONTAINER`, default `deriva-postgres`); without it every lease is built through the API (`DERIVA_TEST_RESET=auto|template|build`). Re-measure with `uv run python -m tests.integration.tools.bench_leases`.
+Data-guard skips (`pytest.skip("No images ...")`) are not allowed on these fixtures: the ground states always have that data, so assert it instead. Shared helpers live in `tests/helpers/`: `rids.rid(n)` for placeholder RIDs in unit tests (never hand-write a RID literal), `datasets.list_datasets` / `collect_rids` for walking the demo dataset tree, and the canned catalog schemas in `schemas/`.
+
+Ground states are built through the public API once per session (about 22 s for both), frozen into session-private Postgres template databases, and each lease is a `CREATE DATABASE ... TEMPLATE` copy (about 0.75 s, history and dataset-version snapshots included). Nothing persists between sessions; leftovers of an interrupted or crashed session (its process is gone) are purged when the next session starts. This needs `docker exec` into the deriva-docker Postgres container (`DERIVA_TEST_PG_CONTAINER`, default `deriva-postgres`); without it every lease is built through the API (`DERIVA_TEST_RESET=auto|template|build`). Re-measure with `uv run python -m tests.integration.tools.bench_leases`.
 
 **Legacy infrastructure, being replaced** (steps 3–4 of `docs/specs/2026-12-01-test-suite-restructure-design.md`):
 
@@ -284,7 +292,7 @@ fix the bug **and** pin the contract at the layer that promises it:
   lives upstream; whatever downstream tests remain are
   consumer-integration coverage and should be framed that way.
 
-Example: `tests/dataset/test_multi_anchor_bag_cache.py` — its module
+Example: `tests/unit/dataset/test_multi_anchor_bag_cache.py` — its module
 docstring shows how the downstream tests read once the contract test
 lives upstream.
 

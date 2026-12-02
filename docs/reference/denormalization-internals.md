@@ -531,7 +531,7 @@ mutation).
 
 Documented; tracked as a known limitation. The deletion case
 is pinned by an `xfail(strict=False)` test,
-`tests/dataset/test_denormalize_freshness.py` (§9 row C.5x). If
+`tests/integration/dataset/test_denormalize_freshness.py` (§9 row C.5x). If
 cache invalidation is ever added, that test will start to
 `xpass`.
 
@@ -552,7 +552,7 @@ yet, so callers of the public API still see no staleness signal.
 |---|---|---|---|
 | **F1** | Re-denormalize crashes with `UNIQUE constraint failed: Dataset.RID` | Plain `INSERT` against engine that has prior rows. | Fixed by the INSERT-OR-IGNORE contract in §5. Originally surfaced as 2026-05-21 finding 05 in the model-template e2e run. |
 | **F2** | Re-denormalize silently drops rows | `_get_seen` (v1.37.2) hydrated a dedup map from the engine keyed by the caller's `rid_column`. For FK columns with N rows per value, this collapsed the fetch to one row per FK. | Fixed by removing the engine-hydrated seen-set entirely. The fetcher does not dedup based on engine state; conflict handling belongs at INSERT. Originally surfaced as 2026-05-21 finding A01. |
-| F3 | Stale local data when server mutates between calls (deletes, updates) | Cache is write-through, never invalidated. | Documented as a known limitation. See §6.5 freshness caveat. Pinned by the `xfail` test in `tests/dataset/test_denormalize_freshness.py` (row C.5x in §9). |
+| F3 | Stale local data when server mutates between calls (deletes, updates) | Cache is write-through, never invalidated. | Documented as a known limitation. See §6.5 freshness caveat. Pinned by the `xfail` test in `tests/integration/dataset/test_denormalize_freshness.py` (row C.5x in §9). |
 | F4 | `_collect_fk_values` walks "values currently present in the engine" to decide what to fetch from the server. If a parent table's membership was updated server-side after the engine cached it, downstream fetches use the stale parent set. | Same root cause as F3. | Same status — known limitation, tracked. |
 | **F5** | Path-walk order silently determines which rows get loaded when two element tables share intermediate tables | The contract (§6 step 3) requires the local cache to contain the union of rows every path's `(table, rid_column, rids)` tuple would fetch — the *row-completeness invariant*. Until 2026-05-26 `_populate_from_catalog_inner` keyed its `processed` set on table name only, which only *coincidentally* satisfied the invariant under the current planner's output. A future planner change (new element type, FK refactor, split datasets) could silently break the invariant without any code in `_populate_from_catalog_inner` changing. | **Fixed** (2026-05-26): the dedup key is now `(table_name, rid_column, frozenset(rids))`, which implements the invariant directly — each distinct parametrization fires its own fetch; only true duplicates are deduped (#230). Regression test pinned at §9 row C.8 (`TestRowCompletenessInvariant`); live row D.3 is listed in §9. Since #318 several routes per element routinely converge on one table, so this key is load-bearing, not defensive. |
 | **F6** | `describe()` / `preflight_count` reports `estimated_row_count.total = 0` while the actual fetch returns rows | The estimator counted anchors whose table literally equals `row_per`. When `row_per` is downstream of the anchor table (the common feature-table case), no anchor matches and the sum is silently 0. Mathematically the cardinality is N rows per anchor for an unknown-from-anchor-data N. | Fixed by honest "unknown" semantics: when anchors are downstream of `row_per`, `in_scope_row_per_rows` and `total` return `None` and a `reason` field tells the caller why. The case-1 path (anchor == row_per) still returns an exact integer. Originally surfaced as 2026-05-21 finding A02 (Analyst arc). |
@@ -906,7 +906,7 @@ catalog are marked `live`; cases against an in-memory engine +
 | C.3 | Live denormalize across sessions (two processes, same workspace dir) | live | both succeed; same result both times |
 | C.4 | **Live denormalize with N feature rows per anchor (A01 reproduction)** | live | N × anchor-count rows; all N executions present |
 | C.5 | Mutation → re-denormalize. **Insertion** server-side between calls. | live | second call observes the new row |
-| C.5x | Mutation → re-denormalize. **Deletion or update** server-side between calls. | live, `xfail(strict=False)` — `tests/dataset/test_denormalize_freshness.py` (deletion case) | freshness limitation — see §6.5 |
+| C.5x | Mutation → re-denormalize. **Deletion or update** server-side between calls. | live, `xfail(strict=False)` — `tests/integration/dataset/test_denormalize_freshness.py` (deletion case) | freshness limitation — see §6.5 |
 | C.6 | `split_dataset` then live denormalize of the parent | live | parent's feature rows visible |
 | C.7 | Live denormalize a Split parent containing children | live | members from children appear |
 | **C.8** | **Two element paths converge on the same target table with disjoint rid sets (F5)** | unit | **every Image RID reachable via either path is fetched; local cache equals the union (covered by `tests/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`)** |
@@ -949,15 +949,15 @@ Recorded 2026-05-26. The Layer C, D and E entries were re-checked on
 - **Layer B**: B.1, B.2, B.7 covered. B.3, B.4, B.5, B.6, B.8
   are fix-pass additions for A01.
 - **Layer C**: C.1, C.2, C.6 covered by
-  `tests/dataset/test_split.py` and `test_denormalize.py`.
+  `tests/integration/dataset/test_split.py` and `test_denormalize.py`.
   C.3, C.4, C.5, C.7 are fix-pass additions. C.5x is the
-  `xfail` in `tests/dataset/test_denormalize_freshness.py`
+  `xfail` in `tests/integration/dataset/test_denormalize_freshness.py`
   (#241). C.8 is `tests/local_db/test_denormalize_impl.py::TestRowCompletenessInvariant`.
 - **Layer D**: D.1 is covered for the single-table case by
   `test_catalog_and_bag_denormalize_consistency` and for a
   multi-table plan (`Image` / `Observation` / `Subject`) by
   `test_catalog_and_bag_denormalize_parity_multi_table`. Both are in
-  `tests/dataset/test_denormalize.py` (#241). The latter also serves
+  `tests/integration/dataset/test_denormalize.py` (#241). The latter also serves
   as the smoke test for D.2. No dedicated D.3 test exists.
 - **Layer E**: E.1–E.4 covered by the A02 fix-pass tests in
   `test_denormalizer.py::TestDescribe`. E.5 covered by
