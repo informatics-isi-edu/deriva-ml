@@ -91,7 +91,7 @@ The first four items below fail even with no catalog:
   draws a pytest collection warning on every run. (Its tests live in `TestFile`
   and do run.) It also wrote its file tree to an uncleaned system temp dir
   instead of `tmp_path`.
-- `tests/feature/conftest.py:192` (`feature_symmetry_fixture`) asserts exactly
+- `tests/integration/feature/conftest.py:192` (`feature_symmetry_fixture`) asserts exactly
   one workflow after setup, but the catalog now also carries the "Unknown
   Provenance" sentinel workflow, so all 15 `TestFeatureValuesSymmetry` tests
   error at setup against a live catalog.
@@ -166,7 +166,7 @@ This is a separate fix, not part of the test restructure.
 - **Session fixture on a function-reset catalog.** `feature_symmetry_fixture`
   is session-scoped but sits on the catalog every `test_ml` test wipes.
 - **Duplicated/dead infrastructure.** Two `materialized_bag_with_feature`
-  definitions (`tests/dataset/conftest.py`, `tests/feature/conftest.py`);
+  definitions (`tests/dataset/conftest.py`, `tests/integration/feature/conftest.py`);
   `ml_dataset_catalog`, `reset_catalog`, `reset_for_test`, `get_clean_ml`,
   `get_populated_ml`, `get_ml_with_datasets`, `test_utils.MLCatalog` have no
   users; `tests/factories.py` is used only by `tests/test_factories.py` (12 live
@@ -683,10 +683,13 @@ Each step is its own PR, and the suite stays green between steps.
    goldens retired, no statement coverage lost (28 restored by hand after a
    line-mapped diff). Deferred: reorganising `test_lookup_provenance_unit`
    into one parametrised read-mode matrix; moving
-   `test_bag_loader_path_builder_refresh` upstream to deriva-py. Still to
-   do: `feature`, `model`, `core`, `schema`, `catalog`, `experiment`,
-   `asset`, `cli`, `config`, `local_db`, `tools`, top level, and the
-   schema regeneration.
+   `test_bag_loader_path_builder_refresh` upstream to deriva-py.
+   `feature` is done: 4.8 → 1.1 min, 41 integration + 42 unit tests; the
+   only statements lost are the retired `DerivaML.add_features` shim's
+   (its "retired API" test went with the no-shims rule; removing the shim
+   itself is a separate product change). Still to do: `model`, `core`,
+   `schema`, `catalog`, `experiment`, `asset`, `cli`, `config`,
+   `local_db`, `tools`, top level, and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

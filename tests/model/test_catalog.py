@@ -98,7 +98,7 @@ class TestFindFeaturesDedupSmoke:
     """Smoke test for the no-arg ``find_features`` dedup walk.
 
     The detailed dedup-by-qname assertions live in
-    ``tests/feature/test_features.py::test_find_features`` (PR
+    ``tests/integration/feature/test_features.py::test_find_features`` (PR
     #196). This smoke test lives in ``tests/model/`` so a
     reader looking next to ``catalog.py`` can find coverage of
     the critical-correctness branch at ``catalog.py:603-645``.
