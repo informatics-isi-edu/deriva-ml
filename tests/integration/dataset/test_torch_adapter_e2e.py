@@ -1,7 +1,7 @@
 """End-to-end torch adapter test using a real bag fixture.
 
-Gated on torch being importable. Uses catalog_with_datasets fixture
-to build a real bag, then iterates under a real DataLoader.
+Gated on torch being importable. Uses the shared demo_bag_ro fixture
+(the materialized demo top dataset), then iterates under a real DataLoader.
 """
 
 from __future__ import annotations
@@ -12,12 +12,8 @@ torch = pytest.importorskip("torch")
 from torch.utils.data import DataLoader  # noqa: E402
 
 
-def test_bag_to_dataloader_yields_tensors(catalog_with_datasets, tmp_path):
-    ml, dataset_desc = catalog_with_datasets
-    ds_obj = dataset_desc.dataset
-    # current_version is the snapshot AFTER add_dataset_members; "1.0.0" is the
-    # empty pre-membership snapshot and would yield zero Image samples.
-    bag = ds_obj.download_dataset_bag(version=ds_obj.current_version)
+def test_bag_to_dataloader_yields_tensors(demo_bag_ro):
+    bag = demo_bag_ro
 
     ds = bag.as_torch_dataset(
         element_type="Image",
@@ -34,7 +30,7 @@ def test_bag_to_dataloader_yields_tensors(catalog_with_datasets, tmp_path):
     assert len(rid_batch) == sample_batch.shape[0]
 
 
-def test_as_torch_dataset_enumerates_fk_reachable_images(catalog_with_datasets, tmp_path):
+def test_as_torch_dataset_enumerates_fk_reachable_images(demo_bag_ro):
     """The torch adapter enumerates the SAME element set as the shared
     FK-reachable core (resolve_element_rids / resolve_reachable_rows) that
     restructure_assets uses — Images reachable via Subject -> ... -> Image,
@@ -48,11 +44,7 @@ def test_as_torch_dataset_enumerates_fk_reachable_images(catalog_with_datasets, 
         resolve_reachable_rows,
     )
 
-    ml, dataset_desc = catalog_with_datasets
-    ds_obj = dataset_desc.dataset
-    # current_version is the snapshot AFTER add_dataset_members; "1.0.0" is the
-    # empty pre-membership snapshot and has no Image rows.
-    bag = ds_obj.download_dataset_bag(version=ds_obj.current_version)
+    bag = demo_bag_ro
 
     # The shared core (what restructure_assets delegates to) is the oracle.
     expected = set(resolve_element_rids(bag, "Image", reachable=True))

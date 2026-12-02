@@ -1,4 +1,4 @@
-"""Integration tests for the ``subsample`` primitive.
+"""Live-catalog tests for the ``subsample`` primitive.
 
 Spec 2026-06-01 §6 E — the new TestSubsample suite. Covers the full
 ``subsample`` contract: happy path, stratified sampling, dry-run,
@@ -7,7 +7,7 @@ execution input, no Dataset_Dataset edge), Subsample tag application,
 role-types-don't-propagate from the source, ``dataset_types`` argument
 honored (with defensive dedupe), and deterministic-by-seed.
 
-Tests use the same ``test_ml`` fixture and the ``SplitTestItem``
+Tests use the same ``empty_ml`` fixture and the ``SplitTestItem``
 fixture builder pattern that the sibling split-dataset suite uses;
 they require a live Deriva catalog (``DERIVA_HOST``).
 """
@@ -19,7 +19,6 @@ import pytest
 from deriva_ml import DerivaML, MLVocab
 from deriva_ml.dataset.split import (
     SubsampleResult,
-    _validate_subsample_inputs,
     subsample,
 )
 from deriva_ml.execution import ExecutionConfiguration
@@ -32,107 +31,6 @@ except ImportError:
     HAS_SKLEARN = False
 
 requires_sklearn = pytest.mark.skipif(not HAS_SKLEARN, reason="scikit-learn not installed")
-
-
-# =============================================================================
-# Unit tests — argument validation (no catalog needed)
-# =============================================================================
-
-
-class TestValidateSubsampleInputs:
-    """``_validate_subsample_inputs`` argument-shape rules."""
-
-    def test_default_partition_by_element_when_row_per_omitted(self):
-        result = _validate_subsample_inputs(
-            size=100,
-            stratify_by_column=None,
-            include_tables=None,
-            row_per=None,
-            element_table="Image",
-            partition_by=None,
-        )
-        assert result == "element"
-
-    def test_partition_by_required_when_row_per_differs_from_element_table(self):
-        with pytest.raises(ValueError) as exc:
-            _validate_subsample_inputs(
-                size=100,
-                stratify_by_column="Image_Class.Name",
-                include_tables=["Image", "Image_Class"],
-                row_per="Execution_Image_Image_Class",
-                element_table="Image",
-                partition_by=None,
-            )
-        msg = str(exc.value)
-        assert "partition_by" in msg
-        assert "'element'" in msg
-        assert "'row'" in msg
-
-    def test_stratify_without_include_tables_raises(self):
-        with pytest.raises(ValueError, match="include_tables is required"):
-            _validate_subsample_inputs(
-                size=100,
-                stratify_by_column="Image_Class.Name",
-                include_tables=None,
-                row_per=None,
-                element_table="Image",
-                partition_by=None,
-            )
-
-    def test_size_negative_raises(self):
-        with pytest.raises(ValueError, match="size must be"):
-            _validate_subsample_inputs(
-                size=-1,
-                stratify_by_column=None,
-                include_tables=None,
-                row_per=None,
-                element_table="Image",
-                partition_by=None,
-            )
-
-    def test_size_zero_raises(self):
-        with pytest.raises(ValueError, match="size must be"):
-            _validate_subsample_inputs(
-                size=0,
-                stratify_by_column=None,
-                include_tables=None,
-                row_per=None,
-                element_table="Image",
-                partition_by=None,
-            )
-
-    def test_size_fraction_at_zero_raises(self):
-        with pytest.raises(ValueError, match="size must be"):
-            _validate_subsample_inputs(
-                size=0.0,
-                stratify_by_column=None,
-                include_tables=None,
-                row_per=None,
-                element_table="Image",
-                partition_by=None,
-            )
-
-    def test_size_fraction_at_one_raises(self):
-        with pytest.raises(ValueError, match="size must be"):
-            _validate_subsample_inputs(
-                size=1.0,
-                stratify_by_column=None,
-                include_tables=None,
-                row_per=None,
-                element_table="Image",
-                partition_by=None,
-            )
-
-    def test_size_fractional_in_range_ok(self):
-        result = _validate_subsample_inputs(
-            size=0.5,
-            stratify_by_column=None,
-            include_tables=None,
-            row_per=None,
-            element_table="Image",
-            partition_by=None,
-        )
-        assert result == "element"
 
 
 # =============================================================================
@@ -204,9 +102,9 @@ class TestSubsample:
 
     # ------ happy path ------
 
-    def test_basic_random_subsample(self, test_ml):
+    def test_basic_random_subsample(self, empty_ml):
         """A basic random subsample produces one dataset with the requested count."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -221,9 +119,9 @@ class TestSubsample:
         members = ds.list_dataset_members().get("SubsampleTestItem", [])
         assert len(members) == 8
 
-    def test_fractional_size(self, test_ml):
+    def test_fractional_size(self, empty_ml):
         """A float ``size`` in (0, 1) is treated as a fraction."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(ml, source_rid, size=0.25, seed=42)
@@ -233,9 +131,9 @@ class TestSubsample:
     # ------ stratified ------
 
     @requires_sklearn
-    def test_stratified_subsample(self, test_ml):
+    def test_stratified_subsample(self, empty_ml):
         """Stratified subsample preserves class proportions."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(
@@ -257,9 +155,9 @@ class TestSubsample:
 
     # ------ dry-run ------
 
-    def test_dry_run_returns_plan_without_writes(self, test_ml):
+    def test_dry_run_returns_plan_without_writes(self, empty_ml):
         """dry_run=True returns a SubsampleResult plan without mutating the catalog."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         before = len(list(ml.find_datasets()))
@@ -277,13 +175,13 @@ class TestSubsample:
         after = len(list(ml.find_datasets()))
         assert before == after
 
-    def test_dry_run_records_no_input_edge(self, test_ml):
+    def test_dry_run_records_no_input_edge(self, empty_ml):
         """dry_run=True must not record the source as an execution input.
 
         Same contract as ``split_dataset`` — the dry-run path must not
         write the source-input edge.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         workflow = ml.create_workflow(
@@ -299,13 +197,13 @@ class TestSubsample:
 
     # ------ single-output / no parent ------
 
-    def test_single_output_no_parent_split(self, test_ml):
+    def test_single_output_no_parent_split(self, empty_ml):
         """subsample produces a single dataset — no parent Split, no Dataset_Dataset edges.
 
         This is the structural contract that distinguishes ``subsample``
         from a one-sided ``split_dataset``.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -322,7 +220,7 @@ class TestSubsample:
 
     # ------ provenance ------
 
-    def test_source_recorded_as_execution_input(self, test_ml):
+    def test_source_recorded_as_execution_input(self, empty_ml):
         """The source is recorded as an INPUT of the subsample's execution.
 
         Same provenance shape as ``split_dataset``. The subsample's
@@ -330,7 +228,7 @@ class TestSubsample:
         ``Dataset_Execution`` association; no ``Dataset_Dataset`` edge
         is involved.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         workflow = ml.create_workflow(
@@ -350,14 +248,14 @@ class TestSubsample:
         # ...and the subsample (this execution authored it) is NOT an input.
         assert result.subsample.rid not in input_rids
 
-    def test_no_dataset_dataset_edge_from_source(self, test_ml):
+    def test_no_dataset_dataset_edge_from_source(self, empty_ml):
         """Source dataset has no Dataset_Dataset child edge pointing at the subsample.
 
         Pins the inverse of the provenance contract: the derivation
         relationship lives in the execution graph, never in
         ``Dataset_Dataset``.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -368,9 +266,9 @@ class TestSubsample:
 
     # ------ Subsample tag application ------
 
-    def test_subsample_tag_always_applied(self, test_ml):
+    def test_subsample_tag_always_applied(self, empty_ml):
         """The output dataset is always tagged with ``Subsample``."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -378,9 +276,9 @@ class TestSubsample:
         ds = ml.lookup_dataset(result.subsample.rid)
         assert "Subsample" in ds.dataset_types
 
-    def test_dataset_types_argument_honored(self, test_ml):
+    def test_dataset_types_argument_honored(self, empty_ml):
         """Caller-supplied ``dataset_types`` are added to the output dataset."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(
@@ -397,14 +295,14 @@ class TestSubsample:
         assert "Labeled" in ds.dataset_types
         assert "Subsample" in ds.dataset_types
 
-    def test_dataset_types_dedupes_subsample_tag(self, test_ml):
+    def test_dataset_types_dedupes_subsample_tag(self, empty_ml):
         """Spec §7 R4: passing ``Subsample`` in dataset_types does not double-tag.
 
         Defensive: the caller may pass ``dataset_types=["Subsample"]``
         thinking they need to be explicit. The implementation dedupes
         so the output carries Subsample exactly once.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result = self._subsample_in_execution(
@@ -425,14 +323,14 @@ class TestSubsample:
 
     # ------ role-types-don't-propagate ------
 
-    def test_role_types_dont_propagate_from_source(self, test_ml):
+    def test_role_types_dont_propagate_from_source(self, empty_ml):
         """The subsample's role types come from ``dataset_types``, not the source.
 
         Source tagged ``Testing``; subsample with ``dataset_types=["Training"]``
         should carry ``Training`` (not Testing). The source's role tag is
         never inherited.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         # Tag the source as a Testing corpus.
@@ -455,9 +353,9 @@ class TestSubsample:
             f"source was Testing, got subsample types {ds.dataset_types}"
         )
 
-    def test_subsample_does_not_mutate_source_dataset_types(self, test_ml):
+    def test_subsample_does_not_mutate_source_dataset_types(self, empty_ml):
         """``subsample`` never modifies the source's ``dataset_types``."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         before = set(ml.lookup_dataset(source_rid).dataset_types)
@@ -473,9 +371,9 @@ class TestSubsample:
 
     # ------ determinism ------
 
-    def test_deterministic_by_seed(self, test_ml):
+    def test_deterministic_by_seed(self, empty_ml):
         """Same seed → same RID list."""
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result_a = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -492,13 +390,13 @@ class TestSubsample:
 
         assert rids_a == rids_b, "Same seed must produce the same subsample"
 
-    def test_different_seeds_produce_different_subsamples(self, test_ml):
+    def test_different_seeds_produce_different_subsamples(self, empty_ml):
         """Two different seeds should produce different subsamples.
 
         Probabilistic — for size=8 of 24 the collision rate is
         1/C(24,8) ≈ 1/735K, so the test is effectively deterministic.
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         result_a = self._subsample_in_execution(ml, source_rid, size=8, seed=42)
@@ -517,11 +415,11 @@ class TestSubsample:
 
     # ------ config artifact ------
 
-    def test_writes_subsample_config_json(self, test_ml):
+    def test_writes_subsample_config_json(self, empty_ml):
         """A ``subsample_config.json`` artifact lands in execution.working_dir."""
         from pathlib import Path
 
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         workflow = ml.create_workflow(
@@ -553,13 +451,13 @@ class TestSubsample:
 
     # ------ size exceeds source ------
 
-    def test_size_exceeds_source_raises(self, test_ml):
+    def test_size_exceeds_source_raises(self, empty_ml):
         """Requesting more samples than the source contains raises ValueError.
 
         Comes through ``_resolve_sizes`` inside ``_compute_partitions``
         (we pass the size as ``test_size`` with no ``train_size``).
         """
-        ml = test_ml
+        ml = empty_ml
         source_rid = self._setup_subsamplable_dataset(ml)
 
         with pytest.raises(ValueError):

@@ -29,10 +29,9 @@ def _create_dataset_via_execution(ml, dataset_types, description):
 class TestRestructureAssets:
     """Tests for the restructure_assets method on DatasetBag."""
 
-    def test_restructure_basic_types_only(self, dataset_test, tmp_path):
+    def test_restructure_basic_types_only(self, demo_bag_ro, tmp_path):
         """Test basic restructuring with dataset types only (no targets)."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured"
         result = bag.restructure_assets(
@@ -58,10 +57,9 @@ class TestRestructureAssets:
         for f in all_files:
             assert f.is_symlink(), f"Expected {f} to be a symlink"
 
-    def test_restructure_copy_mode(self, dataset_test, tmp_path):
+    def test_restructure_copy_mode(self, demo_bag_ro, tmp_path):
         """Test restructuring with file copying instead of symlinks."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_copy"
         bag.restructure_assets(
@@ -76,10 +74,9 @@ class TestRestructureAssets:
             assert f.is_file()
             assert not f.is_symlink()
 
-    def test_restructure_type_selector(self, dataset_test, tmp_path):
+    def test_restructure_type_selector(self, demo_bag_ro, tmp_path):
         """Test restructuring with custom type selector."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_custom"
 
@@ -95,10 +92,9 @@ class TestRestructureAssets:
         subdirs = list(output_dir.iterdir())
         assert len(subdirs) >= 1
 
-    def test_restructure_by_column(self, dataset_test, tmp_path):
+    def test_restructure_by_column(self, demo_bag_ro, tmp_path):
         """Test restructuring with column-based grouping."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_column"
 
@@ -114,10 +110,9 @@ class TestRestructureAssets:
         all_files = [f for f in output_dir.rglob("*") if f.is_file() or f.is_symlink()]
         assert len(all_files) > 0, f"Expected files in {output_dir}"
 
-    def test_restructure_missing_values_unknown(self, dataset_test, tmp_path):
+    def test_restructure_missing_values_unknown(self, demo_bag_ro, tmp_path):
         """Test that missing grouping values use 'Unknown' folder."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_missing"
 
@@ -134,14 +129,14 @@ class TestRestructureAssets:
         unknown_dirs = list(output_dir.rglob("Unknown"))
         assert len(unknown_dirs) >= 1
 
-    def test_restructure_dataset_without_type_uses_testing(self, dataset_test, tmp_path):
+    def test_restructure_dataset_without_type_uses_testing(self, demo_catalog, tmp_path):
         """Test that datasets without a type are treated as Testing (prediction scenario).
 
         When a dataset has no type defined, restructure_assets should place its
         assets in a 'testing' directory. This supports prediction/inference
         scenarios where unlabeled data is being processed.
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create a dataset with NO types (empty list)
         dataset = _create_dataset_via_execution(
@@ -153,8 +148,7 @@ class TestRestructureAssets:
         # Add some images to the dataset
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
-        if not images:
-            pytest.skip("No images in test data")
+        assert images, "demo catalog has no images"
 
         image_rids = [img["RID"] for img in images[:2]]
         dataset.add_dataset_members({"Image": image_rids})
@@ -187,7 +181,7 @@ class TestRestructureAssets:
                 f"File {f} should be under 'testing' directory, got {relative.parts[0]}"
             )
 
-    def test_restructure_prediction_with_missing_labels(self, dataset_test, tmp_path):
+    def test_restructure_prediction_with_missing_labels(self, demo_catalog, tmp_path):
         """Test full prediction scenario: no type + no labels = testing/Unknown/.
 
         This tests the complete prediction workflow where:
@@ -195,7 +189,7 @@ class TestRestructureAssets:
         2. Assets have no labels for targets (placed in Unknown)
         Result: files end up in testing/Unknown/
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create a dataset with NO types
         dataset = _create_dataset_via_execution(
@@ -207,8 +201,7 @@ class TestRestructureAssets:
         # Add images
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
-        if not images:
-            pytest.skip("No images in test data")
+        assert images, "demo catalog has no images"
 
         image_rids = [img["RID"] for img in images[:2]]
         dataset.add_dataset_members({"Image": image_rids})
@@ -240,10 +233,9 @@ class TestRestructureAssets:
                 f"File {f} should be in testing/Unknown/, got {relative.parts[:2]}"
             )
 
-    def test_restructure_empty_asset_table(self, dataset_test, tmp_path):
+    def test_restructure_empty_asset_table(self, demo_bag_ro, tmp_path):
         """Test restructuring with an asset table that has no members in the dataset."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_empty"
 
@@ -254,18 +246,14 @@ class TestRestructureAssets:
             asset_table="File",
         )
 
-        assert isinstance(result, dict), f"Expected dict manifest, got {type(result).__name__}"
-        # Empty table should return empty manifest
+        assert result == {}, f"Expected empty manifest for an asset table with no members, got {result}"
 
-    def test_restructure_nested_datasets(self, dataset_test, tmp_path):
+    def test_restructure_nested_datasets(self, demo_bag_ro, tmp_path):
         """Test restructuring with nested datasets - types should form hierarchy."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Check that there are nested datasets
-        children = bag.list_dataset_children()
-        if not children:
-            pytest.skip("No nested datasets in test data")
+        assert bag.list_dataset_children(), "demo top dataset has no nested datasets"
 
         output_dir = tmp_path / "restructured_nested"
         bag.restructure_assets(
@@ -279,14 +267,13 @@ class TestRestructureAssets:
         # Root type -> child type -> files
         # Find the deepest directory path with files
         all_files = [f for f in output_dir.rglob("*") if f.is_file() or f.is_symlink()]
-        if all_files:
-            # Get the depth of the first file
-            first_file = all_files[0]
-            relative_path = first_file.relative_to(output_dir)
-            # Should have at least 2 levels for nested datasets (parent type + child type)
-            assert len(relative_path.parts) >= 2, f"Expected at least 2 levels, got {relative_path}"
+        assert all_files, f"Expected files in {output_dir}"
+        first_file = all_files[0]
+        relative_path = first_file.relative_to(output_dir)
+        # Should have at least 2 levels for nested datasets (parent type + child type)
+        assert len(relative_path.parts) >= 2, f"Expected at least 2 levels, got {relative_path}"
 
-    def test_restructure_split_with_training_testing_children(self, dataset_test, tmp_path):
+    def test_restructure_split_with_training_testing_children(self, demo_catalog, tmp_path):
         """Test that Split parent with Training/Testing children creates correct structure.
 
         "Split" is not in the default type_to_dir_map so it is treated as a
@@ -297,7 +284,7 @@ class TestRestructureAssets:
         This also tests that assets are mapped to their leaf (most specific)
         dataset, not the parent dataset.
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create parent "Split" dataset
         split_dataset = _create_dataset_via_execution(
@@ -323,8 +310,7 @@ class TestRestructureAssets:
         # Get some images
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
-        if len(images) < 4:
-            pytest.skip("Need at least 4 images for this test")
+        assert len(images) >= 4, "demo catalog has fewer than 4 images"
 
         # Add images to Training and Testing (not to Split directly)
         training_images = [img["RID"] for img in images[:2]]
@@ -377,10 +363,9 @@ class TestRestructureAssets:
         assert len(file_dirs["training"]) == 2, f"Expected 2 training files, got {len(file_dirs['training'])}"
         assert len(file_dirs["testing"]) == 2, f"Expected 2 testing files, got {len(file_dirs['testing'])}"
 
-    def test_restructure_multi_group(self, dataset_test, tmp_path):
+    def test_restructure_multi_group(self, demo_bag_ro, tmp_path):
         """Test restructuring with multiple grouping keys."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_multi"
 
@@ -395,18 +380,17 @@ class TestRestructureAssets:
 
         # Should have deeper directory structure due to multiple groups
         all_files = [f for f in output_dir.rglob("*") if f.is_file() or f.is_symlink()]
-        if all_files:
-            # Count depth of first file
-            first_file = all_files[0]
-            relative_path = first_file.relative_to(output_dir)
-            # Should have type + 2 group levels at minimum (type/subject/description/file)
-            assert len(relative_path.parts) >= 3, f"Expected at least 3 levels, got {relative_path}"
+        assert all_files, f"Expected files in {output_dir}"
+        first_file = all_files[0]
+        relative_path = first_file.relative_to(output_dir)
+        # Should have type + 2 group levels at minimum (type/subject/description/file)
+        assert len(relative_path.parts) >= 3, f"Expected at least 3 levels, got {relative_path}"
 
 
 class TestRestructureForeignKeyPaths:
     """Tests for restructure_assets finding assets through FK paths."""
 
-    def test_get_reachable_assets_finds_indirectly_linked(self, dataset_test, tmp_path):
+    def test_get_reachable_assets_finds_indirectly_linked(self, demo_catalog, tmp_path):
         """Test that _get_reachable_assets finds assets linked via FK chain.
 
         The demo schema has Image -> Subject FK relationship. When a dataset
@@ -417,7 +401,7 @@ class TestRestructureForeignKeyPaths:
         for element types that have direct members in the dataset. So both
         Subject and Image must be included as members.
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create a dataset with both Subjects and Images
         dataset = _create_dataset_via_execution(
@@ -429,8 +413,7 @@ class TestRestructureForeignKeyPaths:
         # Get some subject RIDs from the catalog
         subject_path = ml._domain_path().tables["Subject"]
         subjects = list(subject_path.entities().fetch())
-        if not subjects:
-            pytest.skip("No subjects in test data")
+        assert subjects, "demo catalog has no subjects"
 
         subject_rids = [s["RID"] for s in subjects[:2]]
 
@@ -438,8 +421,7 @@ class TestRestructureForeignKeyPaths:
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
         matching_images = [img for img in images if img.get("Subject") in subject_rids]
-        if not matching_images:
-            pytest.skip("No images found for test subjects")
+        assert matching_images, "demo catalog has no images for the chosen subjects"
 
         image_rids = [img["RID"] for img in matching_images]
 
@@ -460,7 +442,7 @@ class TestRestructureForeignKeyPaths:
                 f"Image {img.get('RID')} has Subject={img.get('Subject')} which is not in added subjects {subject_rids}"
             )
 
-    def test_restructure_finds_assets_via_fk_path(self, dataset_test, tmp_path):
+    def test_restructure_finds_assets_via_fk_path(self, demo_catalog, tmp_path):
         """Test that restructure_assets finds assets connected via FK paths.
 
         Creates a dataset with Subject and Image members, then restructures Images.
@@ -469,7 +451,7 @@ class TestRestructureForeignKeyPaths:
         Note: Both Subject and Image must be explicit members due to element-type
         boundary filtering in bag exports.
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         dataset = _create_dataset_via_execution(
             ml,
@@ -480,8 +462,7 @@ class TestRestructureForeignKeyPaths:
         # Get subjects and their associated images
         subject_path = ml._domain_path().tables["Subject"]
         subjects = list(subject_path.entities().fetch())
-        if not subjects:
-            pytest.skip("No subjects in test data")
+        assert subjects, "demo catalog has no subjects"
 
         subject_rids = [s["RID"] for s in subjects[:2]]
 
@@ -489,8 +470,7 @@ class TestRestructureForeignKeyPaths:
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
         matching_images = [img for img in images if img.get("Subject") in subject_rids]
-        if not matching_images:
-            pytest.skip("No images found for test subjects")
+        assert matching_images, "demo catalog has no images for the chosen subjects"
 
         image_rids = [img["RID"] for img in matching_images]
         dataset.add_dataset_members({"Subject": subject_rids, "Image": image_rids})
@@ -512,13 +492,13 @@ class TestRestructureForeignKeyPaths:
         all_files = [f for f in output_dir.rglob("*") if f.is_file() or f.is_symlink()]
         assert len(all_files) > 0, "No images found. restructure_assets should find Images in the dataset."
 
-    def test_asset_dataset_mapping_via_fk_path(self, dataset_test, tmp_path):
+    def test_asset_dataset_mapping_via_fk_path(self, demo_catalog, tmp_path):
         """Test that _get_asset_dataset_mapping works with dataset members.
 
         Note: Both Subject and Image must be explicit members due to element-type
         boundary filtering in bag exports.
         """
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         dataset = _create_dataset_via_execution(
             ml,
@@ -528,8 +508,7 @@ class TestRestructureForeignKeyPaths:
 
         subject_path = ml._domain_path().tables["Subject"]
         subjects = list(subject_path.entities().fetch())
-        if not subjects:
-            pytest.skip("No subjects in test data")
+        assert subjects, "demo catalog has no subjects"
 
         subject_rids = [s["RID"] for s in subjects[:2]]
 
@@ -537,8 +516,7 @@ class TestRestructureForeignKeyPaths:
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
         matching_images = [img for img in images if img.get("Subject") in subject_rids]
-        if not matching_images:
-            pytest.skip("No images found for test subjects")
+        assert matching_images, "demo catalog has no images for the chosen subjects"
 
         image_rids = [img["RID"] for img in matching_images]
         dataset.add_dataset_members({"Subject": subject_rids, "Image": image_rids})
@@ -561,10 +539,9 @@ class TestRestructureForeignKeyPaths:
 class TestRestructureHelperMethods:
     """Tests for the helper methods used by restructure_assets."""
 
-    def test_build_dataset_type_path_map(self, dataset_test, tmp_path):
+    def test_build_dataset_type_path_map(self, demo_bag_ro, tmp_path):
         """Test _build_dataset_type_path_map helper."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         type_map = _build_dataset_type_path_map(bag)
 
@@ -575,10 +552,9 @@ class TestRestructureHelperMethods:
         # Path should have at least one element
         assert len(type_map[bag.dataset_rid]) >= 1
 
-    def test_build_dataset_type_path_map_with_selector(self, dataset_test, tmp_path):
+    def test_build_dataset_type_path_map_with_selector(self, demo_bag_ro, tmp_path):
         """Test _build_dataset_type_path_map with custom type selector."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Use a selector that returns a fixed value
         type_map = _build_dataset_type_path_map(bag, type_selector=lambda types: "FIXED_TYPE")
@@ -587,10 +563,9 @@ class TestRestructureHelperMethods:
         for rid, path in type_map.items():
             assert "FIXED_TYPE" in path
 
-    def test_get_asset_dataset_mapping(self, dataset_test, tmp_path):
+    def test_get_asset_dataset_mapping(self, demo_bag_ro, tmp_path):
         """Test _get_asset_dataset_mapping helper."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         asset_map = _get_asset_dataset_mapping(bag, "Image")
 
@@ -606,10 +581,9 @@ class TestRestructureHelperMethods:
 class TestRestructureWithFeatures:
     """Tests for restructure_assets with feature-based grouping."""
 
-    def test_restructure_by_vocabulary_feature(self, dataset_test, tmp_path):
+    def test_restructure_by_vocabulary_feature(self, demo_bag_ro, tmp_path):
         """Test restructuring grouped by a vocabulary-based feature (Image.Quality)."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_feature"
 
@@ -632,10 +606,9 @@ class TestRestructureWithFeatures:
         quality_dirs = [d for d in all_dirs if d in ("Good", "Bad", "Unknown")]
         assert len(quality_dirs) >= 1, f"Expected quality directories (Good/Bad/Unknown), found: {all_dirs}"
 
-    def test_restructure_combine_column_and_feature(self, dataset_test, tmp_path):
+    def test_restructure_combine_column_and_feature(self, demo_bag_ro, tmp_path):
         """Test restructuring with both column and feature grouping."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_combined"
 
@@ -650,16 +623,15 @@ class TestRestructureWithFeatures:
 
         # Should have deeper structure: type/subject_rid/quality/file
         all_files = [f for f in output_dir.rglob("*") if f.is_file() or f.is_symlink()]
-        if all_files:
-            first_file = all_files[0]
-            relative_path = first_file.relative_to(output_dir)
-            # Should have type + subject + quality + filename = at least 4 parts
-            assert len(relative_path.parts) >= 3, f"Expected at least 3 levels, got {relative_path}"
+        assert all_files, f"Expected files in {output_dir}"
+        first_file = all_files[0]
+        relative_path = first_file.relative_to(output_dir)
+        # Should have type + subject + quality + filename = at least 4 parts
+        assert len(relative_path.parts) >= 3, f"Expected at least 3 levels, got {relative_path}"
 
-    def test_restructure_feature_then_column(self, dataset_test, tmp_path):
+    def test_restructure_feature_then_column(self, demo_bag_ro, tmp_path):
         """Test restructuring with feature first, then column."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_feature_first"
 
@@ -678,12 +650,11 @@ class TestRestructureWithFeatures:
 class TestEnforceVocabulary:
     """Tests for the enforce_vocabulary parameter."""
 
-    def test_enforce_vocabulary_rejects_asset_feature(self, dataset_test, tmp_path):
+    def test_enforce_vocabulary_rejects_asset_feature(self, demo_bag_ro, tmp_path):
         """Test that enforce_vocabulary=True rejects asset-based features (no vocab)."""
         from deriva_ml.core.exceptions import DerivaMLException
 
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_asset_feature"
 
@@ -698,10 +669,9 @@ class TestEnforceVocabulary:
 
         assert "controlled vocabulary" in str(exc_info.value).lower()
 
-    def test_enforce_vocabulary_false_allows_asset_feature(self, dataset_test, tmp_path):
+    def test_enforce_vocabulary_false_allows_asset_feature(self, demo_bag_ro, tmp_path):
         """Test that enforce_vocabulary=False allows asset-based features."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_asset_allowed"
 
@@ -715,12 +685,11 @@ class TestEnforceVocabulary:
 
         assert output_dir.exists()
 
-    def test_enforce_vocabulary_default_is_true(self, dataset_test, tmp_path):
+    def test_enforce_vocabulary_default_is_true(self, demo_bag_ro, tmp_path):
         """Test that enforce_vocabulary defaults to True."""
         from deriva_ml.core.exceptions import DerivaMLException
 
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_default"
 
@@ -733,10 +702,9 @@ class TestEnforceVocabulary:
                 # enforce_vocabulary not specified, should default to True
             )
 
-    def test_enforce_vocabulary_allows_vocab_feature(self, dataset_test, tmp_path):
+    def test_enforce_vocabulary_allows_vocab_feature(self, demo_bag_ro, tmp_path):
         """Test that enforce_vocabulary=True allows vocabulary-based features."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_vocab_ok"
 
@@ -762,12 +730,12 @@ class TestEnforceVocabularyValidation:
     ``_resolve_targets(enforce_vocabulary=True)``.
     """
 
-    def test_resolve_targets_accepts_vocabulary_feature(self, dataset_test, tmp_path):
+    def test_resolve_targets_accepts_vocabulary_feature(self, demo_bag_ro, tmp_path):
         """Vocabulary-based feature passes enforce_vocabulary=True validation."""
         from deriva_ml.dataset.target_resolution import _resolve_targets
+        from deriva_ml.feature import FeatureRecord
 
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Should not raise — Quality is vocabulary-based.
         result = _resolve_targets(
@@ -777,15 +745,15 @@ class TestEnforceVocabularyValidation:
             missing="skip",
             enforce_vocabulary=True,
         )
-        assert isinstance(result, dict)
+        assert result, "Expected Quality values for the demo images"
+        assert all(isinstance(r, FeatureRecord) for r in result.values())
 
-    def test_resolve_targets_rejects_non_vocabulary_feature(self, dataset_test, tmp_path):
+    def test_resolve_targets_rejects_non_vocabulary_feature(self, demo_bag_ro, tmp_path):
         """Non-vocabulary feature raises under enforce_vocabulary=True."""
         from deriva_ml.core.exceptions import DerivaMLException
         from deriva_ml.dataset.target_resolution import _resolve_targets
 
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         with pytest.raises(DerivaMLException) as exc_info:
             _resolve_targets(
@@ -798,12 +766,12 @@ class TestEnforceVocabularyValidation:
 
         assert "controlled vocabulary" in str(exc_info.value).lower()
 
-    def test_resolve_targets_allows_non_vocabulary_when_not_enforcing(self, dataset_test, tmp_path):
+    def test_resolve_targets_allows_non_vocabulary_when_not_enforcing(self, demo_bag_ro, tmp_path):
         """Non-vocabulary feature is allowed when enforce_vocabulary=False."""
         from deriva_ml.dataset.target_resolution import _resolve_targets
+        from deriva_ml.feature import FeatureRecord
 
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Should not raise.
         result = _resolve_targets(
@@ -813,13 +781,14 @@ class TestEnforceVocabularyValidation:
             missing="skip",
             enforce_vocabulary=False,
         )
-        assert isinstance(result, dict)
+        assert result, "Expected BoundingBox values for the demo images"
+        assert all(isinstance(r, FeatureRecord) for r in result.values())
 
 
 class TestValueSelectorWithNestedDatasets:
     """Tests for value_selector working with nested datasets."""
 
-    def test_value_selector_applied_to_child_dataset_assets(self, dataset_test, tmp_path):
+    def test_value_selector_applied_to_child_dataset_assets(self, demo_catalog, tmp_path):
         """Test that value_selector is applied to assets in child datasets.
 
         This verifies that when restructuring a parent dataset with nested children,
@@ -828,7 +797,7 @@ class TestValueSelectorWithNestedDatasets:
         """
         from deriva_ml.feature import FeatureRecord
 
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create a parent dataset
         parent_dataset = _create_dataset_via_execution(
@@ -847,8 +816,7 @@ class TestValueSelectorWithNestedDatasets:
         # Add images to the child dataset
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
-        if not images:
-            pytest.skip("No images in test data")
+        assert images, "demo catalog has no images"
 
         image_rids = [img["RID"] for img in images[:2]]
         child_dataset.add_dataset_members({"Image": image_rids})
@@ -892,7 +860,7 @@ class TestValueSelectorWithNestedDatasets:
             f"Expected at least {len(image_rids)} files from child dataset, got {len(all_files)}"
         )
 
-    def test_feature_values_loaded_for_all_nested_datasets(self, dataset_test, tmp_path):
+    def test_feature_values_loaded_for_all_nested_datasets(self, demo_catalog, tmp_path):
         """_resolve_targets includes feature values from nested datasets.
 
         The resolved target map should contain feature values for assets in ALL
@@ -902,7 +870,7 @@ class TestValueSelectorWithNestedDatasets:
         """
         from deriva_ml.dataset.target_resolution import _resolve_targets
 
-        ml = dataset_test.ml_instance
+        ml = demo_catalog.ml
 
         # Create parent with nested child
         parent = _create_dataset_via_execution(ml, dataset_types=["Training"], description="Parent")
@@ -911,8 +879,7 @@ class TestValueSelectorWithNestedDatasets:
         # Add images to child only (not parent)
         image_path = ml._domain_path().tables["Image"]
         images = list(image_path.entities().fetch())
-        if not images:
-            pytest.skip("No images in test data")
+        assert images, "demo catalog has no images"
 
         child_image_rids = [img["RID"] for img in images[:2]]
         child.add_dataset_members({"Image": child_image_rids})
@@ -932,91 +899,33 @@ class TestValueSelectorWithNestedDatasets:
             enforce_vocabulary=True,
         )
 
-        # The result should be keyed by asset RID — assets from the child
-        # dataset must be reachable from the parent bag's resolution.
-        assert isinstance(result, dict)
-
-
-class TestFeatureValuesReturnType:
-    """Tests for feature_values return type correctness."""
-
-    def test_feature_values_returns_feature_records(self, dataset_test, tmp_path):
-        """Test that feature_values returns FeatureRecord instances.
-
-        This test verifies that feature values are returned as typed FeatureRecord
-        Pydantic models with proper attribute access and model_dump() support.
-        """
-        from deriva_ml.feature import FeatureRecord
-
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
-
-        # Get feature values from the bag
-        feature_values = list(bag.feature_values("Image", "Quality"))
-
-        if feature_values:
-            # Each item should be a FeatureRecord subclass
-            first_value = feature_values[0]
-            assert isinstance(first_value, FeatureRecord), (
-                f"Expected FeatureRecord subclass, got {type(first_value).__name__}."
-            )
-
-            # Should have model_dump() method from Pydantic
-            assert hasattr(first_value, "model_dump"), "FeatureRecord should have model_dump() method"
-
-            # model_dump() should return a dict with column names as keys
-            dumped = first_value.model_dump()
-            assert isinstance(dumped, dict), "model_dump() should return a dict"
-            assert "Image" in dumped, f"Expected 'Image' key in model_dump(), got keys: {list(dumped.keys())}"
-
-            # Should have Feature_Name and Execution attributes
-            assert hasattr(first_value, "Feature_Name"), "FeatureRecord should have Feature_Name attribute"
-            assert hasattr(first_value, "Execution"), "FeatureRecord should have Execution attribute for provenance"
-
-    def test_feature_values_columns_accessible_by_attribute(self, dataset_test, tmp_path):
-        """Test that feature value columns can be accessed as attributes."""
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
-
-        feature_values = list(bag.feature_values("Image", "Quality"))
-
-        if feature_values:
-            for fv in feature_values:
-                # Access as attribute should work
-                image_rid = getattr(fv, "Image", None)
-                assert image_rid is not None, "Cannot access 'Image' column from feature value as attribute"
-
-                # Can also access via model_dump()
-                dumped = fv.model_dump()
-                assert dumped.get("Image") == image_rid
-
-                # The vocabulary term column should also be accessible
-                # Quality feature uses ImageQuality vocabulary
-                quality_value = getattr(fv, "ImageQuality", None)
-                # Value may be None, but attribute should exist
-                assert hasattr(fv, "ImageQuality") or quality_value is not None
+        # The result is keyed by asset RID, and the assets that live only in the
+        # child dataset must be resolved from the parent bag.
+        assert set(child_image_rids) <= set(result), (
+            f"Child-dataset images {child_image_rids} missing from resolved targets {sorted(result)}"
+        )
+        quality_by_image = {getattr(r, "Image"): r for r in bag.feature_values("Image", "Quality")}
+        for rid in child_image_rids:
+            if rid in quality_by_image:
+                assert result[rid] is not None
+                assert getattr(result[rid], "Image") == rid
+            else:
+                assert result[rid] is None, "missing='unknown' must map unlabeled images to None"
 
 
 class TestFeatureTablesInBagExport:
     """Tests for feature tables being included in dataset bag exports."""
 
-    def test_feature_tables_present_in_bag_schema(self, dataset_test, tmp_path):
+    def test_feature_tables_present_in_bag_schema(self, demo_bag_ro, demo_catalog_ro):
         """Test that feature association tables are included in downloaded bags.
 
         Bug reference: Commit 45078d4 fixed this by explicitly adding feature
         tables to the export path list.
         """
-        from deriva_ml import DerivaML
-
-        hostname = dataset_test.catalog.hostname
-        catalog_id = dataset_test.catalog.catalog_id
-        ml_instance = DerivaML(hostname, catalog_id, working_dir=tmp_path, use_minid=False)
-
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         # Check that the feature table is present in the bag's schema
-        domain_schema = ml_instance.default_schema
+        domain_schema = demo_catalog_ro.ml.default_schema
         bag_tables = set(bag.model.model.schemas[domain_schema].tables.keys())
 
         # The feature table name follows pattern: {target_table}{feature_name}
@@ -1026,7 +935,7 @@ class TestFeatureTablesInBagExport:
             f"Feature table {feature_table_name} not found in bag. Available domain tables: {sorted(bag_tables)}"
         )
 
-    def test_restructure_can_use_feature_from_bag(self, dataset_test, tmp_path):
+    def test_restructure_can_use_feature_from_bag(self, demo_bag_ro, tmp_path):
         """Test that restructure_assets can group by features from downloaded bags.
 
         This is an integration test that verifies the full workflow:
@@ -1034,8 +943,7 @@ class TestFeatureTablesInBagExport:
         2. Feature tables are included
         3. restructure_assets can successfully group by feature values
         """
-        dataset = dataset_test.dataset_description.dataset
-        bag = dataset.download_dataset_bag(version=dataset.current_version, use_minid=False)
+        bag = demo_bag_ro
 
         output_dir = tmp_path / "restructured_by_feature"
 
