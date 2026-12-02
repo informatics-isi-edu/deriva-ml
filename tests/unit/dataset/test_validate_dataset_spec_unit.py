@@ -12,7 +12,8 @@ A live-catalog smoke test lives in
 
 Note on test RIDs: the ``RID`` Pydantic type validates against
 ERMrest's RID pattern (``[A-Z\\d]{1,4}`` segments separated by
-hyphens), so test RIDs are written in that form (e.g. ``"1-DSAA"``).
+hyphens), so test RIDs come from ``tests.helpers.rids.rid`` rather than
+being written by hand.
 """
 
 from __future__ import annotations
@@ -30,6 +31,13 @@ from deriva_ml.dataset.validation import (
     DatasetSpecResult,
     DatasetSpecValidationReport,
 )
+from tests.helpers.rids import rid as make_rid
+
+DS_A = make_rid(1)
+DS_B = make_rid(2)
+WF_A = make_rid(3)
+IMG_A = make_rid(4)
+MISSING = make_rid(99)
 
 # ---------------------------------------------------------------------------
 # Helpers — minimal stand-ins for the catalog primitives.
@@ -196,13 +204,13 @@ def test_empty_specs_list_is_valid_and_empty():
 
 def test_all_valid_case():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", description="alpha", versions=["1.0.0", "0.5.0"])
-    ml.add_dataset("1-DSAB", description="beta", versions=["0.1.0"])
+    ml.add_dataset(DS_A, description="alpha", versions=["1.0.0", "0.5.0"])
+    ml.add_dataset(DS_B, description="beta", versions=["0.1.0"])
 
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="1-DSAB", version="0.1.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=DS_B, version="0.1.0"),
         ]
     )
 
@@ -217,14 +225,14 @@ def test_all_valid_case():
 
 def test_mixed_valid_and_invalid():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
-    ml.add_non_dataset("2-WFAA", table_name="Workflow")
+    ml.add_dataset(DS_A, versions=["1.0.0"])
+    ml.add_non_dataset(WF_A, table_name="Workflow")
 
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="2-WFAA", version="1.0.0"),
-            DatasetSpec(rid="9-NOPE", version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=WF_A, version="1.0.0"),
+            DatasetSpec(rid=MISSING, version="1.0.0"),
         ]
     )
 
@@ -241,7 +249,7 @@ def test_rid_not_found_short_circuits_other_checks():
     ml = _FakeML()
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="9-NOPE", version="0.1.0"),
+            DatasetSpec(rid=MISSING, version="0.1.0"),
         ]
     )
     assert report.all_valid is False
@@ -253,10 +261,10 @@ def test_rid_not_found_short_circuits_other_checks():
 
 def test_not_a_dataset_includes_actual_table():
     ml = _FakeML()
-    ml.add_non_dataset("3JSE", table_name="Image")
+    ml.add_non_dataset(IMG_A, table_name="Image")
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="3JSE", version="0.1.0"),
+            DatasetSpec(rid=IMG_A, version="0.1.0"),
         ]
     )
     r = report.results[0]
@@ -268,13 +276,13 @@ def test_not_a_dataset_includes_actual_table():
 def test_version_not_found_includes_available_versions():
     ml = _FakeML()
     ml.add_dataset(
-        "1-DSAA",
+        DS_A,
         description="alpha",
         versions=["0.4.0", "0.3.0", "0.2.0", "0.1.0"],
     )
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="9.9.9"),
+            DatasetSpec(rid=DS_A, version="9.9.9"),
         ]
     )
     r = report.results[0]
@@ -286,11 +294,11 @@ def test_version_not_found_includes_available_versions():
 
 def test_duplicate_specs_validated_independently():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
         ]
     )
     assert report.all_valid is True
@@ -300,10 +308,10 @@ def test_duplicate_specs_validated_independently():
 
 def test_dataset_deleted_is_warning_not_failure():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", description="zombie", deleted=True, versions=["0.1.0"])
+    ml.add_dataset(DS_A, description="zombie", deleted=True, versions=["0.1.0"])
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="0.1.0"),
+            DatasetSpec(rid=DS_A, version="0.1.0"),
         ]
     )
     r = report.results[0]
@@ -314,29 +322,29 @@ def test_dataset_deleted_is_warning_not_failure():
 
 def test_shorthand_string_input_coerced():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
-    report = ml.validate_dataset_specs(specs=["1-DSAA@1.0.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
+    report = ml.validate_dataset_specs(specs=[f"{DS_A}@1.0.0"])
     assert report.all_valid is True
-    assert report.results[0].spec.rid == "1-DSAA"
+    assert report.results[0].spec.rid == DS_A
     assert str(report.results[0].spec.version) == "1.0.0"
 
 
 def test_dict_input_coerced():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
-    report = ml.validate_dataset_specs(specs=[{"rid": "1-DSAA", "version": "1.0.0"}])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
+    report = ml.validate_dataset_specs(specs=[{"rid": DS_A, "version": "1.0.0"}])
     assert report.all_valid is True
-    assert report.results[0].spec.rid == "1-DSAA"
+    assert report.results[0].spec.rid == DS_A
 
 
 def test_round_trip_serialization():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", description="alpha", versions=["1.0.0"])
-    ml.add_dataset("1-DSAB", versions=["0.5.0"])
+    ml.add_dataset(DS_A, description="alpha", versions=["1.0.0"])
+    ml.add_dataset(DS_B, versions=["0.5.0"])
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="1-DSAB", version="9.9.9"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=DS_B, version="9.9.9"),
         ]
     )
 
@@ -353,10 +361,10 @@ def test_available_versions_cap_at_20():
     ml = _FakeML()
     # 25 versions, all distinct; newest first.
     versions = [f"0.{n}.0" for n in range(25, 0, -1)]
-    ml.add_dataset("1-DSAA", versions=versions)
+    ml.add_dataset(DS_A, versions=versions)
     report = ml.validate_dataset_specs(
         specs=[
-            DatasetSpec(rid="1-DSAA", version="9.9.9"),
+            DatasetSpec(rid=DS_A, version="9.9.9"),
         ]
     )
     r = report.results[0]
@@ -373,10 +381,10 @@ def test_per_spec_results_carry_input_spec_back():
     match results to inputs (especially when the input was a shorthand
     string)."""
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
-    report = ml.validate_dataset_specs(specs=["1-DSAA@1.0.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
+    report = ml.validate_dataset_specs(specs=[f"{DS_A}@1.0.0"])
     assert isinstance(report.results[0], DatasetSpecResult)
-    assert report.results[0].spec.rid == "1-DSAA"
+    assert report.results[0].spec.rid == DS_A
 
 
 @pytest.mark.parametrize(

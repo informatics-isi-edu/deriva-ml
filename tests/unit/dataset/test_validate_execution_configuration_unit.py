@@ -25,6 +25,12 @@ from deriva_ml.dataset.validation import (
 )
 from deriva_ml.execution.execution_configuration import ExecutionConfiguration
 from deriva_ml.execution.workflow import Workflow
+from tests.helpers.rids import rid as make_rid
+
+DS_A = make_rid(1)
+WF_A = make_rid(3)
+IMG_A = make_rid(4)
+MISSING = make_rid(99)
 
 # ---------------------------------------------------------------------------
 # Helpers — shared with test_validate_dataset_spec_unit (kept inline here so
@@ -145,7 +151,7 @@ class _FakeML(DatasetMixin):
         return self._pb
 
 
-def _make_workflow(rid: str = "2-WFAA") -> Workflow:
+def _make_workflow(rid: str = WF_A) -> Workflow:
     """Construct a Workflow we can attach to a config without catalog binding."""
     return Workflow(
         name="test wf",
@@ -163,14 +169,14 @@ def _make_workflow(rid: str = "2-WFAA") -> Workflow:
 
 def test_all_valid_composite():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", description="alpha", versions=["1.0.0"])
-    ml.add_asset("3JSE", asset_table="Image", filename="scan.jpg")
-    ml.add_workflow("2-WFAA", name="trainer")
+    ml.add_dataset(DS_A, description="alpha", versions=["1.0.0"])
+    ml.add_asset(IMG_A, asset_table="Image", filename="scan.jpg")
+    ml.add_workflow(WF_A, name="trainer")
 
     config = ExecutionConfiguration(
-        workflow=_make_workflow("2-WFAA"),
-        datasets=[DatasetSpec(rid="1-DSAA", version="1.0.0")],
-        assets=[AssetSpec(rid="3JSE")],
+        workflow=_make_workflow(WF_A),
+        datasets=[DatasetSpec(rid=DS_A, version="1.0.0")],
+        assets=[AssetSpec(rid=IMG_A)],
     )
     report = ml.validate_execution_configuration(config)
 
@@ -189,7 +195,7 @@ def test_all_valid_composite():
 def test_dataset_failure_surfaces():
     ml = _FakeML()
     config = ExecutionConfiguration(
-        datasets=[DatasetSpec(rid="9-NOPE", version="1.0.0")],
+        datasets=[DatasetSpec(rid=MISSING, version="1.0.0")],
     )
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is False
@@ -198,9 +204,9 @@ def test_dataset_failure_surfaces():
 
 def test_asset_failure_surfaces_not_an_asset():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])  # not an asset
+    ml.add_dataset(DS_A, versions=["1.0.0"])  # not an asset
     config = ExecutionConfiguration(
-        assets=[AssetSpec(rid="1-DSAA")],
+        assets=[AssetSpec(rid=DS_A)],
     )
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is False
@@ -212,7 +218,7 @@ def test_asset_failure_surfaces_not_an_asset():
 
 def test_asset_failure_surfaces_rid_not_found():
     ml = _FakeML()
-    config = ExecutionConfiguration(assets=[AssetSpec(rid="9-NOPE")])
+    config = ExecutionConfiguration(assets=[AssetSpec(rid=MISSING)])
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is False
     assert report.asset_results[0].reasons == ["rid_not_found"]
@@ -220,9 +226,9 @@ def test_asset_failure_surfaces_rid_not_found():
 
 def test_workflow_failure_not_a_workflow():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])  # treat as if user pointed at a dataset
+    ml.add_dataset(DS_A, versions=["1.0.0"])  # treat as if user pointed at a dataset
     # Build a Workflow whose RID points at the dataset row.
-    config = ExecutionConfiguration(workflow=_make_workflow("1-DSAA"))
+    config = ExecutionConfiguration(workflow=_make_workflow(DS_A))
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is False
     assert report.workflow_result is not None
@@ -232,7 +238,7 @@ def test_workflow_failure_not_a_workflow():
 
 def test_workflow_failure_rid_not_found():
     ml = _FakeML()
-    config = ExecutionConfiguration(workflow=_make_workflow("9-NOPE"))
+    config = ExecutionConfiguration(workflow=_make_workflow(MISSING))
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is False
     assert report.workflow_result is not None
@@ -241,11 +247,11 @@ def test_workflow_failure_rid_not_found():
 
 def test_duplicate_dataset_rid_same_version():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
     config = ExecutionConfiguration(
         datasets=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
         ],
     )
     report = ml.validate_execution_configuration(config)
@@ -253,23 +259,23 @@ def test_duplicate_dataset_rid_same_version():
     assert all(r.valid for r in report.dataset_results)
     issues = [i for i in report.cross_spec_issues if i.issue == "duplicate_rid"]
     assert len(issues) == 1
-    assert issues[0].rids == ["1-DSAA"]
+    assert issues[0].rids == [DS_A]
     assert report.all_valid is False
 
 
 def test_version_conflict_same_rid_two_versions():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0", "0.5.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0", "0.5.0"])
     config = ExecutionConfiguration(
         datasets=[
-            DatasetSpec(rid="1-DSAA", version="1.0.0"),
-            DatasetSpec(rid="1-DSAA", version="0.5.0"),
+            DatasetSpec(rid=DS_A, version="1.0.0"),
+            DatasetSpec(rid=DS_A, version="0.5.0"),
         ],
     )
     report = ml.validate_execution_configuration(config)
     issues = [i for i in report.cross_spec_issues if i.issue == "version_conflict"]
     assert len(issues) == 1
-    assert issues[0].rids == ["1-DSAA"]
+    assert issues[0].rids == [DS_A]
     assert report.all_valid is False
 
 
@@ -277,11 +283,11 @@ def test_duplicate_asset_rid_flagged():
     """The same asset RID listed twice is a duplicate (role is not on the
     spec, so there is no role-conflict to detect — only duplication)."""
     ml = _FakeML()
-    ml.add_asset("3JSE", asset_table="Image", filename="x.jpg")
+    ml.add_asset(IMG_A, asset_table="Image", filename="x.jpg")
     config = ExecutionConfiguration(
         assets=[
-            AssetSpec(rid="3JSE"),
-            AssetSpec(rid="3JSE"),
+            AssetSpec(rid=IMG_A),
+            AssetSpec(rid=IMG_A),
         ],
     )
     report = ml.validate_execution_configuration(config)
@@ -303,8 +309,8 @@ def test_empty_datasets_and_assets_no_workflow_is_valid():
 
 def test_empty_data_with_valid_workflow_is_valid():
     ml = _FakeML()
-    ml.add_workflow("2-WFAA", name="trainer")
-    config = ExecutionConfiguration(workflow=_make_workflow("2-WFAA"))
+    ml.add_workflow(WF_A, name="trainer")
+    config = ExecutionConfiguration(workflow=_make_workflow(WF_A))
     report = ml.validate_execution_configuration(config)
     assert report.all_valid is True
     assert report.workflow_result is not None
@@ -315,7 +321,7 @@ def test_composite_delegates_to_singular(monkeypatch):
     """The composite must call validate_dataset_specs for the dataset half so
     that there is no duplicate logic. We spy on the singular method to confirm."""
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
+    ml.add_dataset(DS_A, versions=["1.0.0"])
 
     spy_calls: list[list[Any]] = []
     real_method = ml.validate_dataset_specs
@@ -327,23 +333,23 @@ def test_composite_delegates_to_singular(monkeypatch):
     monkeypatch.setattr(ml, "validate_dataset_specs", spy)
 
     config = ExecutionConfiguration(
-        datasets=[DatasetSpec(rid="1-DSAA", version="1.0.0")],
+        datasets=[DatasetSpec(rid=DS_A, version="1.0.0")],
     )
     ml.validate_execution_configuration(config)
 
     assert len(spy_calls) == 1
-    assert spy_calls[0][0].rid == "1-DSAA"
+    assert spy_calls[0][0].rid == DS_A
 
 
 def test_round_trip_serialization():
     ml = _FakeML()
-    ml.add_dataset("1-DSAA", versions=["1.0.0"])
-    ml.add_workflow("2-WFAA", name="trainer")
+    ml.add_dataset(DS_A, versions=["1.0.0"])
+    ml.add_workflow(WF_A, name="trainer")
 
     config = ExecutionConfiguration(
-        workflow=_make_workflow("2-WFAA"),
-        datasets=[DatasetSpec(rid="1-DSAA", version="1.0.0")],
-        assets=[AssetSpec(rid="9-NOPE")],  # forces a failure for content
+        workflow=_make_workflow(WF_A),
+        datasets=[DatasetSpec(rid=DS_A, version="1.0.0")],
+        assets=[AssetSpec(rid=MISSING)],  # forces a failure for content
     )
     report = ml.validate_execution_configuration(config)
 

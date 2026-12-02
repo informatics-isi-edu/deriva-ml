@@ -15,6 +15,10 @@ import pytest
 from deriva_ml.core.exceptions import DerivaMLException
 from deriva_ml.dataset.target_resolution import _resolve_targets
 from deriva_ml.feature import FeatureRecord
+from tests.helpers.rids import rid as make_rid
+
+IMG_1 = make_rid(1)
+IMG_2 = make_rid(2)
 
 
 class _FakeRecord(FeatureRecord):
@@ -64,65 +68,65 @@ def test_resolve_targets_none_returns_unlabeled_per_rid():
 
 def test_resolve_targets_single_target_returns_featurerecord_per_rid():
     """Single-target list yields one FeatureRecord per element RID."""
-    recs_a = [_FakeRecord(Image="1-IMG1", Grade="Mild")]
-    recs_b = [_FakeRecord(Image="1-IMG2", Grade="Severe")]
-    bag = _make_bag({"Grade": {"1-IMG1": recs_a, "1-IMG2": recs_b}})
+    recs_a = [_FakeRecord(Image=IMG_1, Grade="Mild")]
+    recs_b = [_FakeRecord(Image=IMG_2, Grade="Severe")]
+    bag = _make_bag({"Grade": {IMG_1: recs_a, IMG_2: recs_b}})
     result = _resolve_targets(bag, "Image", targets=["Grade"], missing="error")
-    assert result["1-IMG1"].Grade == "Mild"
-    assert result["1-IMG2"].Grade == "Severe"
+    assert result[IMG_1].Grade == "Mild"
+    assert result[IMG_2].Grade == "Severe"
 
 
 def test_resolve_targets_missing_error_raises_with_rid_list():
     """missing='error' with sparse labels raises and names unlabeled RIDs."""
-    recs = [_FakeRecord(Image="1-IMG1", Grade="Mild")]
-    bag = _make_bag({"Grade": {"1-IMG1": recs, "1-IMG2": []}})
-    with pytest.raises(DerivaMLException, match=r"1-IMG2"):
+    recs = [_FakeRecord(Image=IMG_1, Grade="Mild")]
+    bag = _make_bag({"Grade": {IMG_1: recs, IMG_2: []}})
+    with pytest.raises(DerivaMLException, match=IMG_2):
         _resolve_targets(bag, "Image", targets=["Grade"], missing="error")
 
 
 def test_resolve_targets_missing_skip_drops_unlabeled():
     """missing='skip' omits the unlabeled RID from the result entirely."""
-    recs = [_FakeRecord(Image="1-IMG1", Grade="Mild")]
-    bag = _make_bag({"Grade": {"1-IMG1": recs, "1-IMG2": []}})
+    recs = [_FakeRecord(Image=IMG_1, Grade="Mild")]
+    bag = _make_bag({"Grade": {IMG_1: recs, IMG_2: []}})
     result = _resolve_targets(bag, "Image", targets=["Grade"], missing="skip")
-    assert "1-IMG1" in result
-    assert "1-IMG2" not in result
+    assert IMG_1 in result
+    assert IMG_2 not in result
 
 
 def test_resolve_targets_missing_unknown_yields_none():
     """missing='unknown' keeps the RID with None as its target value."""
-    recs = [_FakeRecord(Image="1-IMG1", Grade="Mild")]
-    bag = _make_bag({"Grade": {"1-IMG1": recs, "1-IMG2": []}})
+    recs = [_FakeRecord(Image=IMG_1, Grade="Mild")]
+    bag = _make_bag({"Grade": {IMG_1: recs, IMG_2: []}})
     result = _resolve_targets(bag, "Image", targets=["Grade"], missing="unknown")
-    assert result["1-IMG1"].Grade == "Mild"
-    assert result["1-IMG2"] is None
+    assert result[IMG_1].Grade == "Mild"
+    assert result[IMG_2] is None
 
 
 def test_resolve_targets_multi_target_returns_dict_keyed_by_feature():
     """Multi-target yields dict[feature_name, FeatureRecord] per RID."""
-    grade_recs = [_FakeRecord(Image="1-IMG1", Grade="Mild")]
-    severity_recs = [_FakeRecord(Image="1-IMG1", Grade="Low")]
+    grade_recs = [_FakeRecord(Image=IMG_1, Grade="Mild")]
+    severity_recs = [_FakeRecord(Image=IMG_1, Grade="Low")]
     bag = _make_bag(
         {
-            "Grade": {"1-IMG1": grade_recs},
-            "Severity": {"1-IMG1": severity_recs},
+            "Grade": {IMG_1: grade_recs},
+            "Severity": {IMG_1: severity_recs},
         }
     )
     result = _resolve_targets(bag, "Image", targets=["Grade", "Severity"], missing="error")
-    assert set(result["1-IMG1"].keys()) == {"Grade", "Severity"}
-    assert result["1-IMG1"]["Grade"].Grade == "Mild"
+    assert set(result[IMG_1].keys()) == {"Grade", "Severity"}
+    assert result[IMG_1]["Grade"].Grade == "Mild"
 
 
 def test_resolve_targets_selector_dict_applies_per_feature():
     """dict form passes selectors per-feature to bag.feature_values."""
     selector = FeatureRecord.select_newest
-    r1 = _FakeRecord(Image="1-IMG1", Grade="Mild")
-    r2 = _FakeRecord(Image="1-IMG1", Grade="Severe")
-    bag = _make_bag({"Grade": {"1-IMG1": [r1, r2]}})
+    r1 = _FakeRecord(Image=IMG_1, Grade="Mild")
+    r2 = _FakeRecord(Image=IMG_1, Grade="Severe")
+    bag = _make_bag({"Grade": {IMG_1: [r1, r2]}})
     result = _resolve_targets(bag, "Image", targets={"Grade": selector}, missing="error")
     # The selector picks one; exact choice depends on select_newest's
     # impl, but the result should be one of the two records.
-    assert result["1-IMG1"].Grade in ("Mild", "Severe")
+    assert result[IMG_1].Grade in ("Mild", "Severe")
 
 
 def test_resolve_targets_unknown_feature_raises_at_construction():
