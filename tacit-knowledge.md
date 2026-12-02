@@ -1596,7 +1596,7 @@ enforcement point; its seam-level pin is the regression coverage.
 
 ## Catalog clone
 
-### 2026-12-02 — `deriva-ml:File` is cloned by reference, never fetched (ADR-0022 follow-up)
+### 2026-12-02 — `deriva-ml:File` is cloned by reference, never fetched (ADR-0022 follow-up, PR #418)
 
 **Symptom:** the 5 `clone_via_bag` / `localize_assets` integration tests
 failed on every catalog with a HEAD 404 on
