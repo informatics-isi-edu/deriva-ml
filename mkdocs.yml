@@ -79,6 +79,7 @@ nav:
       - "0019 Lineage walk and provenance closure": adr/0019-lineage-walk-and-provenance-closure.md
       - "0020 Workflow dirty check": adr/0020-workflow-dirty-check-scope.md
       - "0021 Design documentation lifecycle": adr/0021-design-documentation-lifecycle.md
+      - "0022 Test-suite tiers and template catalogs": adr/0022-test-suite-tiers-and-template-catalogs.md
   - Configuration:
       - Overview: configuration/overview.md
       - Configuration Groups: configuration/groups.md

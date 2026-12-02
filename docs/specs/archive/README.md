@@ -58,3 +58,4 @@ for how specs get here.
 | `2026-06-27-lineage-perf-and-version-producer-guard-design.md` | Bounded version fetch; self-parent guard | [ADR-0019](../../adr/0019-lineage-walk-and-provenance-closure.md) |
 | `2026-08-30-dataset-origin-lineage-design.md` | A dataset's producer is its origin (first-recorded author) | [ADR-0019](../../adr/0019-lineage-walk-and-provenance-closure.md) |
 | `2026-08-31-lookup-provenance-design.md` | `lookup_provenance` closure; rulings 1–8 | [ADR-0019](../../adr/0019-lineage-walk-and-provenance-closure.md), [reference/provenance-contract.md](../../reference/provenance-contract.md) |
+| `2026-12-01-test-suite-restructure-design.md` | Unit/integration tiers, local-only test server, Postgres-template catalog fixtures | [ADR-0022](../../adr/0022-test-suite-tiers-and-template-catalogs.md) |

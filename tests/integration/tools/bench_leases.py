@@ -1,8 +1,8 @@
 """Measure ground-state build time and per-test lease cost on the local test server.
 
-Re-measures the numbers in
-``docs/specs/2026-12-01-test-suite-restructure-design.md`` §5 for
-the reset backend the fixtures actually use.
+Re-measures the template-copy cost recorded in ADR-0022
+(``docs/adr/0022-test-suite-tiers-and-template-catalogs.md``) for the reset backend the fixtures
+actually use.
 
 Run from the deriva-ml repo root (a local deriva-docker stack, logged in)::
 
