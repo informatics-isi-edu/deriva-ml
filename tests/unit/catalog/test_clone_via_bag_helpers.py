@@ -2,7 +2,7 @@
 
 Closes audit P1 1.2: ``_materialize_bag_dir``, ``_materialize_bag_assets``,
 and ``_record_clone_provenance`` had zero direct coverage. The
-existing ``tests/catalog/test_clone_via_bag.py`` covers the wrapper-
+existing ``tests/unit/catalog/test_clone_via_bag.py`` covers the wrapper-
 level surface (policy merge, anchor expansion, credential lookup,
 nested-dataset expansion) but every uncovered branch in these
 three helpers (zip fallback, ambiguous extraction, missing
