@@ -687,9 +687,14 @@ Each step is its own PR, and the suite stays green between steps.
    `feature` is done: 4.8 → 1.1 min, 41 integration + 42 unit tests; the
    only statements lost are the retired `DerivaML.add_features` shim's
    (its "retired API" test went with the no-shims rule; removing the shim
-   itself is a separate product change). Still to do: `model`, `core`,
-   `schema`, `catalog`, `experiment`, `asset`, `cli`, `config`,
-   `local_db`, `tools`, top level, and the schema regeneration.
+   itself is a separate product change). `model` is done: 4.1 → 1.7 min,
+   51 integration + 69 unit tests, no statement coverage lost (the default
+   working-dir branch is now tested with `Path.home()` redirected instead
+   of by writing into `~/.deriva-ml`). Known leak, not yet fixed: the
+   execution area's workflow-script and notebook subprocess tests still
+   write under `~/.deriva-ml`. Still to do: `core`, `schema`, `catalog`,
+   `experiment`, `asset`, `cli`, `config`, `local_db`, `tools`, top level,
+   and the schema regeneration.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the
    legacy wrappers, `factories.py`/`test_factories.py` and the dead helpers.
    Update the testing sections of CLAUDE.md and AGENTS.md to the new commands.

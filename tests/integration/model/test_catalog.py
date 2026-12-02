@@ -1,25 +1,21 @@
 """Direct unit tests for ``deriva_ml.model.catalog`` + ``deriva_ml_bag_view``.
 
-Closes audit P1 M-13 (find_features dedup), M-15 (is_dataset_rid),
-M-36 (DerivaMLBagView write refusals), and M-44 (resolve_rid).
+Closes audit P1 M-15 (is_dataset_rid), M-36 (DerivaMLBagView write
+refusals), and M-44 (resolve_rid). The no-argument ``find_features`` dedup
+check lives in ``tests/integration/feature/test_features.py::test_find_features``.
 Replaces the empty 6-line ``test_models.py`` stub that audit P3
 M-42 flagged.
 
-The ``DerivaModel.is_dataset_rid`` and ``find_features`` tests
-require a live catalog (they exercise FK introspection +
-``resolve_rid``). The ``DerivaMLBagView`` tests use the
-``materialized_bag_with_feature`` fixture from
-``tests/model/conftest.py``.
+The ``DerivaModel.is_dataset_rid`` tests run on ``demo_catalog_ro``
+(FK introspection + ``resolve_rid``). The ``DerivaMLBagView`` tests use the
+module-shared ``demo_bag_ro`` bag.
 """
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from deriva_ml.core.exceptions import DerivaMLException
-
 
 # ---------------------------------------------------------------------------
 # DerivaModel.is_dataset_rid (audit M-15)
@@ -36,35 +32,21 @@ class TestIsDatasetRid:
     ``dataset/dataset.py`` had only indirect coverage.
     """
 
-    def test_returns_true_for_a_live_dataset_rid(self, dataset_test, tmp_path):
+    def test_returns_true_for_a_live_dataset_rid(self, demo_catalog_ro):
         """A non-deleted Dataset RID returns True under either ``deleted`` flag."""
-        from deriva_ml import DerivaML
-
-        ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
-            working_dir=tmp_path,
-            use_minid=False,
-        )
-        rid = dataset_test.dataset_description.dataset.dataset_rid
+        ml = demo_catalog_ro.ml
+        rid = demo_catalog_ro.dataset_description.dataset.dataset_rid
 
         assert ml.model.is_dataset_rid(rid) is True
         assert ml.model.is_dataset_rid(rid, deleted=True) is True
 
-    def test_returns_false_for_a_non_dataset_rid(self, dataset_test, tmp_path):
+    def test_returns_false_for_a_non_dataset_rid(self, demo_catalog_ro):
         """A RID that resolves to a non-Dataset table returns False.
 
         The demo fixture populates Image rows; pick one and assert
         the predicate says "not a dataset."
         """
-        from deriva_ml import DerivaML
-
-        ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
-            working_dir=tmp_path,
-            use_minid=False,
-        )
+        ml = demo_catalog_ro.ml
         # Pull an Image RID from the catalog (any non-Dataset RID
         # would do; Image is reliably present per the demo fixture).
         pb = ml.pathBuilder()
@@ -75,54 +57,11 @@ class TestIsDatasetRid:
         assert ml.model.is_dataset_rid(non_dataset_rid) is False
         assert ml.model.is_dataset_rid(non_dataset_rid, deleted=True) is False
 
-    def test_raises_for_invalid_rid(self, dataset_test, tmp_path):
+    def test_raises_for_invalid_rid(self, demo_catalog_ro):
         """A fabricated RID that doesn't resolve raises ``DerivaMLException``."""
-        from deriva_ml import DerivaML
-
-        ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
-            working_dir=tmp_path,
-            use_minid=False,
-        )
+        ml = demo_catalog_ro.ml
         with pytest.raises(DerivaMLException, match=r"Invalid RID"):
             ml.model.is_dataset_rid("Z" * 12)
-
-
-# ---------------------------------------------------------------------------
-# DerivaModel.find_features no-arg dedup (audit M-13)
-# ---------------------------------------------------------------------------
-
-
-class TestFindFeaturesDedupSmoke:
-    """Smoke test for the no-arg ``find_features`` dedup walk.
-
-    The detailed dedup-by-qname assertions live in
-    ``tests/integration/feature/test_features.py::test_find_features`` (PR
-    #196). This smoke test lives in ``tests/model/`` so a
-    reader looking next to ``catalog.py`` can find coverage of
-    the critical-correctness branch at ``catalog.py:603-645``.
-    """
-
-    def test_no_arg_find_features_returns_each_feature_once(self, dataset_test, tmp_path):
-        """``model.find_features()`` (no-arg) dedups by feature_table."""
-        from deriva_ml import DerivaML
-
-        ml = DerivaML(
-            dataset_test.catalog.hostname,
-            dataset_test.catalog.catalog_id,
-            working_dir=tmp_path,
-            use_minid=False,
-        )
-
-        features = list(ml.model.find_features())
-        # Dedup invariant: every feature_table qualified name
-        # appears at most once.
-        qnames = [f"{f.feature_table.schema.name}.{f.feature_table.name}" for f in features]
-        assert len(qnames) == len(set(qnames)), (
-            f"find_features() returned duplicates by feature_table qname: "
-            f"{qnames}. The dedup at catalog.py:603-645 has regressed."
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -130,10 +69,6 @@ class TestFindFeaturesDedupSmoke:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    not os.environ.get("DERIVA_HOST"),
-    reason="bag-view tests require a live catalog to materialize the bag",
-)
 class TestDerivaMLBagViewWriteRefusals:
     """Pin the three write-operation refusals on ``DerivaMLBagView``.
 
@@ -146,29 +81,25 @@ class TestDerivaMLBagViewWriteRefusals:
     unnoticed.
     """
 
-    def test_create_dataset_refuses(self, materialized_bag_with_feature):
+    def test_create_dataset_refuses(self, demo_bag_ro):
         """``DerivaMLBagView.create_dataset`` always raises."""
-        bag_view = materialized_bag_with_feature.bag._catalog
+        bag_view = demo_bag_ro._catalog
         with pytest.raises(DerivaMLException, match=r"Cannot create datasets"):
             bag_view.create_dataset(description="should not be allowed")
 
-    def test_path_builder_refuses(self, materialized_bag_with_feature):
+    def test_path_builder_refuses(self, demo_bag_ro):
         """``DerivaMLBagView.pathBuilder`` always raises."""
-        bag_view = materialized_bag_with_feature.bag._catalog
+        bag_view = demo_bag_ro._catalog
         with pytest.raises(DerivaMLException, match=r"pathBuilder.*not available"):
             bag_view.pathBuilder()
 
-    def test_catalog_snapshot_refuses(self, materialized_bag_with_feature):
+    def test_catalog_snapshot_refuses(self, demo_bag_ro):
         """``DerivaMLBagView.catalog_snapshot`` always raises."""
-        bag_view = materialized_bag_with_feature.bag._catalog
+        bag_view = demo_bag_ro._catalog
         with pytest.raises(DerivaMLException, match=r"catalog_snapshot.*not available"):
             bag_view.catalog_snapshot("some-version")
 
 
-@pytest.mark.skipif(
-    not os.environ.get("DERIVA_HOST"),
-    reason="bag-view tests require a live catalog to materialize the bag",
-)
 class TestDerivaMLBagViewResolveRid:
     """Pin ``DerivaMLBagView.resolve_rid`` (audit M-44).
 
@@ -179,14 +110,14 @@ class TestDerivaMLBagViewResolveRid:
     ``_database_model.rid_lookup``) when the RID isn't found.
     """
 
-    def test_resolves_known_dataset_rid_in_bag(self, materialized_bag_with_feature):
+    def test_resolves_known_dataset_rid_in_bag(self, demo_bag_ro):
         """A dataset RID present in the bag returns the documented dict shape."""
-        bag = materialized_bag_with_feature.bag
+        bag = demo_bag_ro
         result = bag._catalog.resolve_rid(bag.dataset_rid)
         assert result["RID"] == bag.dataset_rid
         assert "version" in result, f"resolve_rid contract: must return {{'RID': ..., 'version': ...}}; got {result!r}"
 
-    def test_raises_for_rid_not_in_bag(self, materialized_bag_with_feature):
+    def test_raises_for_rid_not_in_bag(self, demo_bag_ro):
         """An RID absent from the bag raises ``DerivaMLDatasetNotFound``.
 
         The bag view's ``resolve_rid`` delegates to
@@ -198,6 +129,6 @@ class TestDerivaMLBagViewResolveRid:
         """
         from deriva_ml.core.exceptions import DerivaMLDatasetNotFound
 
-        bag = materialized_bag_with_feature.bag
+        bag = demo_bag_ro
         with pytest.raises(DerivaMLDatasetNotFound):
             bag._catalog.resolve_rid("Z" * 12)

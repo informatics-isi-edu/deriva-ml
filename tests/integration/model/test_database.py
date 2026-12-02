@@ -1,5 +1,3 @@
-from pprint import pformat
-
 from deriva.core.datapath import Any
 
 from deriva_ml import DerivaML
@@ -7,12 +5,7 @@ from deriva_ml.dataset.aux_classes import DatasetSpec, VersionPart
 from deriva_ml.demo_catalog import DatasetDescription
 from deriva_ml.execution import ExecutionConfiguration
 from deriva_ml.model.deriva_ml_bag_view import DerivaMLBagView
-from tests.conftest import SessionMLDatasetCatalog
-
-try:
-    from icecream import ic
-except ImportError:
-    ic = lambda *a, **kw: None
+from tests.integration.ground_states import CatalogLease
 
 
 class TestDataBaseModel:
@@ -34,7 +27,7 @@ class TestDataBaseModel:
         }
         return {dataset_description.dataset.dataset_rid} | nested_datasets
 
-    def compare_catalogs(self, ml_instance: DerivaML, dataset: SessionMLDatasetCatalog, dataset_spec: DatasetSpec):
+    def compare_catalogs(self, ml_instance: DerivaML, dataset: CatalogLease, dataset_spec: DatasetSpec):
         reference_datasets = self.list_datasets(dataset.dataset_description)
         snapshot_catalog = dataset.dataset_description.dataset._version_snapshot_catalog(dataset_spec.version)
         bag = ml_instance.download_dataset_bag(dataset_spec)
@@ -93,7 +86,7 @@ class TestDataBaseModel:
             assert catalog_subject == subject_table
             assert catalog_image == image_table
 
-    def test_database_methods(self, dataset_test):
+    def test_database_methods(self, demo_catalog_ro):
         """Bag's SQLite replica contains the catalog's tables.
 
         Bag-builder ``_exclude_empty_associations`` deliberately prunes
@@ -102,8 +95,8 @@ class TestDataBaseModel:
         So the bag's table set is a *subset* of the catalog's, not an
         exact match. Assert subset + spot-check core ML tables.
         """
-        ml_instance = DerivaML(dataset_test.catalog.hostname, dataset_test.catalog.catalog_id, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+        ml_instance = demo_catalog_ro.ml
+        dataset_description = demo_catalog_ro.dataset_description
         current_version = dataset_description.dataset.current_version
         current_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
         current_bag = ml_instance.download_dataset_bag(current_spec)
@@ -132,15 +125,15 @@ class TestDataBaseModel:
         ):
             assert core in tables, f"Core ML table {core} missing from bag"
 
-    def test_table_as_dict(self, dataset_test):
-        ml_instance = DerivaML(dataset_test.catalog.hostname, dataset_test.catalog.catalog_id, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+    def test_table_as_dict(self, demo_catalog_ro):
+        ml_instance = demo_catalog_ro.ml
+        dataset_description = demo_catalog_ro.dataset_description
 
         current_version = dataset_description.dataset.current_version
         dataset_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
-        self.compare_catalogs(ml_instance, dataset_test, dataset_spec)
+        self.compare_catalogs(ml_instance, demo_catalog_ro, dataset_spec)
 
-    def test_table_versions(self, dataset_test):
+    def test_table_versions(self, demo_catalog):
         """Two bags taken across an add-members mutation differ by the added rows.
 
         Per ADR-0003 dev rows are mutable: only released versions
@@ -149,8 +142,8 @@ class TestDataBaseModel:
         snapping v1 — that gives a stable, downloadable v1 bag that
         the subsequent ``add_dataset_members`` won't overwrite.
         """
-        ml_instance = DerivaML(dataset_test.catalog.hostname, dataset_test.catalog.catalog_id, use_minid=False)
-        dataset_description = dataset_test.dataset_description
+        ml_instance = demo_catalog.ml
+        dataset_description = demo_catalog.dataset_description
         dataset = dataset_description.dataset
 
         # Promote the fixture's initial dev row to a release so v1
@@ -165,7 +158,7 @@ class TestDataBaseModel:
 
         current_spec = DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
         self.compare_catalogs(
-            ml_instance, dataset_test, DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
+            ml_instance, demo_catalog, DatasetSpec(rid=dataset_description.dataset.dataset_rid, version=current_version)
         )
 
         pb = ml_instance.pathBuilder()
@@ -188,10 +181,10 @@ class TestDataBaseModel:
         print([s["RID"] for s in subjects_new])
         assert len(subjects_new) == len(subjects_current) + 2
         print("compare")
-        self.compare_catalogs(ml_instance, dataset_test, current_spec)
-        self.compare_catalogs(ml_instance, dataset_test, new_spec)
+        self.compare_catalogs(ml_instance, demo_catalog, current_spec)
+        self.compare_catalogs(ml_instance, demo_catalog, new_spec)
 
-    def test_fk_traversal_with_explicit_images(self, dataset_test):
+    def test_fk_traversal_with_explicit_images(self, demo_catalog):
         """Test that bag includes FK-reachable images from Subject members plus explicit Image members.
 
         Creates a dataset with:
@@ -204,7 +197,7 @@ class TestDataBaseModel:
         - 3 images: 2 FK-reachable from subjects + 1 extra explicit image
           (the other explicit image overlaps with an FK-reachable one)
         """
-        ml_instance = DerivaML(dataset_test.catalog.hostname, dataset_test.catalog.catalog_id, use_minid=False)
+        ml_instance = demo_catalog.ml
         pb = ml_instance.pathBuilder()
         domain = ml_instance.default_schema
 
@@ -271,3 +264,24 @@ class TestDataBaseModel:
         assert bag_image_rids >= expected_image_rids, (
             f"Bag missing expected images: {expected_image_rids - bag_image_rids}"
         )
+
+
+def test_default_working_dir_is_under_home(demo_catalog_ro, tmp_path, monkeypatch):
+    """Without ``working_dir``, ``DerivaML`` works under ``<home>/.deriva-ml/<host>/<catalog>``.
+
+    ``Path.home()`` is redirected to the test's tmp dir so nothing is written
+    under the real home directory; the credential is passed explicitly so the
+    redirect does not hide it.
+    """
+    from pathlib import Path
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    ml = DerivaML(
+        demo_catalog_ro.hostname,
+        demo_catalog_ro.catalog_id,
+        credential=demo_catalog_ro.ml.credential,
+        use_minid=False,
+    )
+    expected = tmp_path / ".deriva-ml" / demo_catalog_ro.hostname / str(demo_catalog_ro.catalog_id)
+    assert ml.working_dir == expected.absolute()
+    assert ml.working_dir.is_dir()
