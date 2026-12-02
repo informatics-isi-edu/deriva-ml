@@ -473,9 +473,9 @@ Use `feature_values` when you care about provenance, selectors, or typed access.
 
 ## Migrating from pre-S2 APIs
 
-If your code uses any of the following, it will raise `DerivaMLException` with a migration pointer:
+The following APIs have been removed. Calling any of them raises `AttributeError`; use the replacement instead:
 
-| Retired API | Replacement |
+| Removed API | Replacement |
 |---|---|
 | `ml.add_features(records)` | `exe.add_features(records)` inside an execution context |
 | `ml.fetch_table_features(...)` | `ml.feature_values(table, name)` or `Denormalizer` |
@@ -484,7 +484,7 @@ If your code uses any of the following, it will raise `DerivaMLException` with a
 | `bag.list_feature_values(...)` | `bag.feature_values(...)` (renamed, same signature) |
 | `ml.select_by_workflow(records, workflow)` | `FeatureRecord.select_by_workflow(workflow, container=ml)` |
 
-The retired APIs raise immediately with a specific message naming the replacement. There are no silent fallbacks.
+There are no deprecation shims and no silent fallbacks.
 
 ## Common pitfalls
 
