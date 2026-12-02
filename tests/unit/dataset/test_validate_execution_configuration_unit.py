@@ -7,7 +7,7 @@ detection (duplicate RIDs, version conflicts, role conflicts),
 empty-config edge cases, and round-trip serialization.
 
 Live-catalog smoke tests live in
-``tests/dataset/test_validate_specs_live.py``.
+``tests/integration/dataset/test_validate_specs_live.py``.
 """
 
 from __future__ import annotations

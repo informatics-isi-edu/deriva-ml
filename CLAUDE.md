@@ -284,7 +284,7 @@ fix the bug **and** pin the contract at the layer that promises it:
   lives upstream; whatever downstream tests remain are
   consumer-integration coverage and should be framed that way.
 
-Example: `tests/dataset/test_multi_anchor_bag_cache.py` — its module
+Example: `tests/unit/dataset/test_multi_anchor_bag_cache.py` — its module
 docstring shows how the downstream tests read once the contract test
 lives upstream.
 

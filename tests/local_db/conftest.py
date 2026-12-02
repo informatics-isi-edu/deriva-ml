@@ -1531,9 +1531,9 @@ def _base_schema_doc() -> dict:
 # Tests that exercise multi-route emission load the *real* demo schema rather
 # than a canned shape so both association tables are present.
 
-# Absolute path to the demo catalog schema shipped with the dataset tests.
-_DEMO_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "dataset" / "demo-catalog-schema.json"
-_EYE_AI_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "dataset" / "eye-ai-catalog-schema.json"
+# Canned catalog schemas shared by the offline tests (tests/helpers/schemas/).
+_DEMO_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "helpers" / "schemas" / "demo-catalog-schema.json"
+_EYE_AI_CATALOG_SCHEMA = Path(__file__).resolve().parents[1] / "helpers" / "schemas" / "eye-ai-catalog-schema.json"
 
 
 class _DenormDatasetStub:

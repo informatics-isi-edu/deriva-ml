@@ -43,7 +43,7 @@ def _fk_join_columns(
         in either direction); empty if no FK links them.
 
     Example:
-        >>> # See tests/dataset/test_reachability.py for synthetic-model
+        >>> # See tests/unit/dataset/test_reachability.py for synthetic-model
         >>> # exercises; this needs a Model object.
         >>> ...  # doctest: +SKIP
     """
@@ -90,7 +90,7 @@ def _needed_columns(seg: tuple[str, str], model: Any) -> set[str]:
         Set of column names to project in the table fetch.
 
     Example:
-        >>> # Needs a Model object -- see tests/dataset/test_reachability.py.
+        >>> # Needs a Model object -- see tests/unit/dataset/test_reachability.py.
         >>> ...  # doctest: +SKIP
     """
     s, t = seg
@@ -132,7 +132,7 @@ def _reached_rids_for_path(
         resolvable FK (an unfollowable path -- caller treats as no contribution).
 
     Example:
-        >>> # Needs fetched rows + a Model -- see tests/dataset/test_reachability.py.
+        >>> # Needs fetched rows + a Model -- see tests/unit/dataset/test_reachability.py.
         >>> ...  # doctest: +SKIP
     """
     cur_seg = fk_path[0]
@@ -247,7 +247,7 @@ def compute_reachability(
           without a second fetch (see :func:`sample_rows_from_fetched`).
 
     Example:
-        >>> # Needs a live walk + a Model -- see tests/dataset/test_reachability.py.
+        >>> # Needs a live walk + a Model -- see tests/unit/dataset/test_reachability.py.
         >>> ...  # doctest: +SKIP
     """
     # 1. Every distinct (schema, table) that appears as a hop in any path.

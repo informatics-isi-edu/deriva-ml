@@ -403,7 +403,7 @@ shared by `feature_values`, `get_denormalized_*`, and `describe`.
 Pinned by
 `tests/local_db/test_denormalize_fk_reachable_paths.py::test_only_row_per_element_drives_routes`
 and
-`tests/dataset/test_denormalize.py::TestDenormalize::test_denormalize_row_per_grain_no_cartesian`.
+`tests/integration/dataset/test_denormalize.py::TestDenormalize::test_denormalize_row_per_grain_no_cartesian`.
 Decision: [ADR-0016](../adr/0016-fk-reachable-element-scope-and-adapters.md).
 Design record:
 [2026-06-16 denormalize FK-reachable paths](../specs/archive/2026-06-16-denormalize-fk-reachable-paths-design.md).

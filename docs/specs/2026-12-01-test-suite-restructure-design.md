@@ -80,7 +80,7 @@ The first four items below fail even with no catalog:
   inconsistent indentation; `--doctest-modules` collection of that module fails,
   which aborts a bare `uv run pytest` (testpaths includes `src`). In since
   71df7517 (2026-06-26).
-- `tests/dataset/test_client_bag_staging.py` (2 tests) — fake `build_bag` lacks
+- `tests/integration/dataset/test_client_bag_staging.py` (2 tests) — fake `build_bag` lacks
   the `reachability_concurrency` kwarg added by the perf PRs (#391–#395).
 - `tests/test_restructure_assets.py::test_missing_file_skipped` — MagicMock path
   leaks into a real `symlink`.
@@ -160,7 +160,7 @@ This is a separate fix, not part of the test restructure.
   the identical bag. `test_schema_paths`, `test_bag_builder`,
   `test_find_datasets_sort`, most of `test_bag_api_coverage`/`test_download` are
   also read-only. ~155 full rebuilds could become ~6.
-- **Order-dependent fixture.** `tests/dataset/test_impact.py` `impact_ml` calls
+- **Order-dependent fixture.** `tests/integration/dataset/test_impact.py` `impact_ml` calls
   `ensure_datasets()` without a reset and its soft-delete tests leave tombstoned
   datasets for the tests that follow.
 - **Session fixture on a function-reset catalog.** `feature_symmetry_fixture`
@@ -671,7 +671,7 @@ Each step is its own PR, and the suite stays green between steps.
    `tests/integration`, then move each area: `git mv`, split mixed modules,
    apply the §3.4 deletions and merges, swap `test_ml`/`dataset_test` for
    `empty_catalog`/`demo_catalog`/`demo_catalog_ro`, and turn data-guard skips
-   into asserts. Regenerate `tests/dataset/demo-catalog-schema.json` from the
+   into asserts. Regenerate `tests/helpers/schemas/demo-catalog-schema.json` from the
    `demo` template (it predates Observation, ClinicalRecord and the feature
    tables) so schema-only tests can run offline.
 4. **Delete the old infrastructure**: `CatalogManager`, `CatalogState`, the

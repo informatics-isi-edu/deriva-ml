@@ -55,7 +55,7 @@ def resolve_reachable_rows(bag: "DatasetBag", table: str) -> list[dict[str, Any]
         DerivaMLException: If ``table`` is not a table in the bag's model.
 
     Example:
-        >>> # Needs a live bag — see tests/dataset/test_reachable_enumeration.py
+        >>> # Needs a live bag — see tests/unit/dataset/test_reachable_enumeration.py
         >>> rows = resolve_reachable_rows(bag, "Image")  # doctest: +SKIP
     """
     try:

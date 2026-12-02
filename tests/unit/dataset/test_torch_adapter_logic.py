@@ -35,7 +35,7 @@ from ._reachable_stub import wire_reachable as _wire_reachable
 def _serve_reachable_rows():
     """Let this module's MagicMock bags satisfy ``reachable=True``.
 
-    See ``tests/dataset/_reachable_stub.py`` for why the tests stub the
+    See ``tests/unit/dataset/_reachable_stub.py`` for why the tests stub the
     Session rather than opting out with ``reachable=False``.
     """
     with patch_session():

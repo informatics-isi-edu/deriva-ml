@@ -34,7 +34,7 @@ class MaterializedBagFixture:
 def materialized_bag_with_feature(catalog_manager, tmp_path):
     """Download a materialized bag that includes Image/Quality feature values.
 
-    Mirrors tests/dataset/conftest.py::materialized_bag_with_feature so that
+    Mirrors tests/model/conftest.py::materialized_bag_with_feature so that
     tests/feature/ tests can also use this fixture.
 
     Yields:

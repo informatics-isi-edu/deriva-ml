@@ -7,7 +7,7 @@ shorthand coercion, the duplicate-RID caching, the round-trip
 serialization, and the ``available_versions`` cap.
 
 A live-catalog smoke test lives in
-``tests/dataset/test_validate_specs_live.py`` and is gated on
+``tests/integration/dataset/test_validate_specs_live.py`` and is gated on
 ``DERIVA_HOST``.
 
 Note on test RIDs: the ``RID`` Pydantic type validates against

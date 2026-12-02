@@ -15,7 +15,7 @@ This module holds two complementary checks:
 - ``TestEstimateCsvBytesStatic`` — a pure-Python unit test for the
   ``Dataset._estimate_csv_bytes`` static helper (no catalog needed). The
   union/assembly logic itself is covered separately in
-  ``tests/dataset/test_estimate_helpers.py``.
+  ``tests/unit/dataset/test_estimate_helpers.py``.
 """
 
 from __future__ import annotations
