@@ -7,9 +7,6 @@ Verifies that:
 """
 
 import subprocess
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -118,8 +115,6 @@ class TestWorkflowAllowDirtyField:
 
     def test_default_is_false(self):
         """Workflow.allow_dirty defaults to False."""
-        w = Workflow.__new__(Workflow)
-        # Check the field default
         assert Workflow.model_fields["allow_dirty"].default is False
 
     def test_env_var_overrides(self, git_repo, monkeypatch):

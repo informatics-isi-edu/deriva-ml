@@ -1,8 +1,32 @@
-"""Server-free tests for ``Workflow`` construction in Docker (no git repo)."""
+"""Server-free tests: ``Workflow`` construction in Docker, and execution-metadata descriptions."""
 
 from __future__ import annotations
 
+import pytest
+
+from deriva_ml.execution.execution import Execution
 from deriva_ml.execution.workflow import Workflow
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected"),
+    [
+        ("configuration.json", "DerivaML execution configuration"),
+        ("config.yaml", "Resolved Hydra configuration"),
+        ("overrides.yaml", "Hydra overrides"),
+        ("hydra.yaml", "Hydra runtime config"),
+        ("uv.lock", "Python dependency lockfile"),
+        ("hydra-14-30-00-config.yaml", "Resolved Hydra configuration"),
+        ("environment_snapshot_20260401_143000.txt", "Runtime environment snapshot"),
+    ],
+)
+def test_metadata_descriptions_use_the_execution_constants(file_name, expected):
+    """``Execution._get_metadata_description`` maps real metadata files to their descriptions.
+
+    The matching rules are tested in ``test_asset_upload.py::TestGetMetadataDescription``
+    with injected descriptions; this pins the wrapper and the actual strings.
+    """
+    assert expected in Execution._get_metadata_description(file_name)
 
 
 class TestWorkflowDocker:

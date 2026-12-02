@@ -32,6 +32,7 @@ def test_execution_status_member_count():
 def test_sqlite_stores_title_case_status(tmp_path):
     """insert_execution + get_execution round-trips title-case status."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode

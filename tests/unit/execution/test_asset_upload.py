@@ -44,12 +44,12 @@ import pytest
 from deriva_ml.execution.asset_upload import (
     asset_file_path,
     clean_folder_contents,
+    commit_output_assets,
     get_metadata_description,
     metrics_file,
     save_runtime_environment,
     set_asset_descriptions,
     update_asset_execution_table,
-    commit_output_assets,
     upload_hydra_config_assets,
 )
 

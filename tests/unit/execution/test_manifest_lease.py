@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 
 def _fake_catalog(token_to_rid_map: dict[str, str]):
     """Return a catalog whose POST to ERMrest_RID_Lease returns the

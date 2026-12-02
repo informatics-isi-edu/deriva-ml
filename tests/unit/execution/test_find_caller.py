@@ -5,20 +5,17 @@ user's script rather than DerivaML's internal CLI runners.
 """
 
 import os
+import subprocess
 import sys
 import tempfile
-import subprocess
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-
-import pytest
 
 from deriva_ml.execution.find_caller import (
+    _SYSTEM_MODULE_PREFIXES,
     _get_calling_module,
-    _top_user_frame,
     _is_pseudo_user_filename,
     _norm,
-    _SYSTEM_MODULE_PREFIXES,
+    _top_user_frame,
 )
 
 

@@ -1135,8 +1135,8 @@ class TestExecutionDryRun:
 class TestExecutionErrors:
     """Tests for error handling in executions."""
 
-    def test_execution_errors(self, basic_execution, tmp_path):
-        """Invalid inputs raise: a bad asset RID, a missing table, and an execution without a workflow."""
+    def test_execution_errors(self, basic_execution, test_workflow, tmp_path):
+        """Invalid inputs raise: a bad asset RID, a missing table, no workflow, and a non-Dataset "dataset"."""
         ml = basic_execution._ml_object
 
         with basic_execution.execute() as execution:
@@ -1149,6 +1149,16 @@ class TestExecutionErrors:
         # An execution requires a workflow.
         with pytest.raises(DerivaMLException, match="Workflow must be specified"):
             ml.create_execution(ExecutionConfiguration(description="No Workflow"))
+
+        # A configured dataset must be a Dataset row; the workflow's RID is not.
+        with pytest.raises(DerivaMLException, match="not a dataset"):
+            ml.create_execution(
+                ExecutionConfiguration(
+                    description="Not a dataset",
+                    workflow=test_workflow,
+                    datasets=[DatasetSpec(rid=basic_execution.workflow_rid, version="0.1.0")],
+                )
+            )
 
 
 # =============================================================================

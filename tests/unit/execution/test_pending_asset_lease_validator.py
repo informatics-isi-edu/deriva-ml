@@ -86,8 +86,8 @@ def test_all_leases_valid_passes():
 
 
 def test_single_missing_lease_raises():
-    from deriva_ml.execution.rid_lease import _validate_pending_asset_leases
     from deriva_ml.core.exceptions import DerivaMLValidationError
+    from deriva_ml.execution.rid_lease import _validate_pending_asset_leases
 
     catalog = _fake_catalog({"1-ABC"})  # 1-DEF NOT there
     entries = [("Image/a.png", "1-ABC"), ("Image/b.png", "1-DEF")]
@@ -100,8 +100,8 @@ def test_single_missing_lease_raises():
 
 
 def test_multiple_missing_leases_aggregated():
-    from deriva_ml.execution.rid_lease import _validate_pending_asset_leases
     from deriva_ml.core.exceptions import DerivaMLValidationError
+    from deriva_ml.execution.rid_lease import _validate_pending_asset_leases
 
     catalog = _fake_catalog(set())  # nothing found
     entries = [

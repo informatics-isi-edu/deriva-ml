@@ -8,8 +8,8 @@ import pytest
 
 
 def test_execution_snapshot_has_registry_fields():
-    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.core.connection_mode import ConnectionMode
+    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.execution.state_store import ExecutionStatus
 
     now = datetime.now(timezone.utc)
@@ -38,8 +38,8 @@ def test_execution_snapshot_has_registry_fields():
 
 
 def test_execution_snapshot_is_frozen():
-    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.core.connection_mode import ConnectionMode
+    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.execution.state_store import ExecutionStatus
 
     now = datetime.now(timezone.utc)
@@ -69,8 +69,8 @@ def test_execution_snapshot_is_frozen():
 
 
 def test_execution_snapshot_from_row_constructs_from_sqlite_dict():
-    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.core.connection_mode import ConnectionMode
+    from deriva_ml.execution.execution_snapshot import ExecutionSnapshot
     from deriva_ml.execution.state_store import ExecutionStatus
 
     now = datetime.now(timezone.utc)

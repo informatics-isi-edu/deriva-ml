@@ -89,6 +89,7 @@ def test_invalid_transition_error_is_deriva_ml_exception():
 
 def test_transition_writes_sqlite(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -134,6 +135,7 @@ def test_transition_writes_sqlite(tmp_path):
 
 def test_transition_rejects_invalid(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -176,6 +178,7 @@ def test_transition_rejects_invalid(tmp_path):
 def test_transition_running_to_pending_upload_on_crash_recovery(tmp_path):
     """Hard-crash recovery path writes SQLite and marks sync_pending."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -283,6 +286,7 @@ class _MockCatalog:
 
 def test_online_transition_syncs_catalog(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -333,6 +337,7 @@ def test_online_transition_syncs_catalog(tmp_path):
 
 def test_online_transition_soft_fails_on_catalog_error(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -377,6 +382,7 @@ def test_online_transition_soft_fails_on_catalog_error(tmp_path):
 
 def test_flush_pending_sync_pushes_catalog(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -422,6 +428,7 @@ def test_flush_pending_sync_pushes_catalog(tmp_path):
 
 def test_flush_pending_sync_noop_when_not_pending(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
     from deriva_ml.core.connection_mode import ConnectionMode
@@ -545,14 +552,15 @@ class _MockCatalogWithGet(_MockCatalog):
 
 def test_reconcile_no_disagreement(tmp_path):
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
@@ -580,14 +588,15 @@ def test_reconcile_no_disagreement(tmp_path):
 def test_reconcile_catalog_says_aborted(tmp_path):
     """SQLite=running, catalog=aborted → SQLite flips to aborted."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
@@ -614,14 +623,15 @@ def test_reconcile_catalog_says_aborted(tmp_path):
 def test_reconcile_catalog_says_uploaded(tmp_path):
     """SQLite=pending_upload, catalog=uploaded → SQLite flips to uploaded."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
@@ -648,14 +658,15 @@ def test_reconcile_catalog_says_uploaded(tmp_path):
 def test_reconcile_sqlite_stopped_catalog_running(tmp_path):
     """SQLite=stopped, catalog=running (stale) → push SQLite to catalog."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
@@ -684,15 +695,16 @@ def test_reconcile_sqlite_stopped_catalog_running(tmp_path):
 def test_reconcile_catalog_missing_raises(tmp_path):
     """SQLite has the row; catalog doesn't → orphan, raise."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.core.exceptions import DerivaMLStateInconsistency
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
@@ -718,14 +730,15 @@ def test_reconcile_catalog_missing_raises(tmp_path):
 def test_reconcile_catalog_error_logs_and_returns(tmp_path, caplog):
     """Transient catalog error → reconcile skips cleanly (caller decides)."""
     from datetime import datetime, timezone
+
     from sqlalchemy import create_engine
 
+    from deriva_ml.core.connection_mode import ConnectionMode
     from deriva_ml.execution.state_machine import reconcile_with_catalog
     from deriva_ml.execution.state_store import (
         ExecutionStateStore,
         ExecutionStatus,
     )
-    from deriva_ml.core.connection_mode import ConnectionMode
 
     eng = create_engine(f"sqlite:///{tmp_path}/t.db")
     store = ExecutionStateStore(engine=eng)
